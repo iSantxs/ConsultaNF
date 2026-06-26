@@ -1,6 +1,6 @@
 # Sistema de Recebimento de Materiais (ConsultaNF)
 
-![Badge](https://img.shields.io/badge/Status-Conclu%C3%ADdo-success)
+![Badge](https://img.shields.io/badge/Status-WIP-blue)
 ![Python](https://img.shields.io/badge/Python-3.x-blue)
 ![CustomTkinter](https://img.shields.io/badge/GUI-CustomTkinter-blueviolet)
 

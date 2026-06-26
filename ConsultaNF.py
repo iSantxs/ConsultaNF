@@ -9,10 +9,20 @@ from datetime import datetime
 import os
 from PIL import Image
 from tkcalendar import DateEntry
-import io
 import json
 import matplotlib.pyplot as plt
+import sys
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+import ctypes
+from openpyxl.drawing.image import Image as XLImage
+import sys
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+import ctypes
+
+try:
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ConsultaNF.App")
+except:
+    pass
 
 # --- PALETA DE CORES ---
 C_BG = "#f4f7f6"
@@ -30,6 +40,13 @@ ARQUIVO_CONFIG = "config_sistema.json"
 
 MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", 
          "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
+
+def resource_path(relative_path):
+    try:
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
+    return os.path.join(base_path, relative_path)
 
 def obter_aba_mes_atual():
     agora = datetime.now()
@@ -67,6 +84,11 @@ class LoginColaborador(ctk.CTk):
         self.configure(fg_color=C_BG)
         ctk.set_appearance_mode("light")
         self.eval('tk::PlaceWindow . center')
+        
+        try:
+            self.after(200, lambda: self.iconbitmap(resource_path("logo.ico")))
+        except:
+            pass
         
         self.nome_colaborador = ""
         self.usuarios_padrao = ["Ithalo Dias", "Nathan Barbosa", "Alex Junior"]
@@ -230,6 +252,11 @@ class SistemaRecebimentoApp(ctk.CTk):
         ctk.set_appearance_mode("light")
         self.eval('tk::PlaceWindow . center')
         
+        try:
+            self.after(200, lambda: self.iconbitmap(resource_path("logo.ico")))
+        except:
+            pass
+        
         self.nf_atual = None
         self.fornecedor_atual = None
         self.data_emissao_atual = ""
@@ -287,11 +314,15 @@ class SistemaRecebimentoApp(ctk.CTk):
 
     def preparar_ambiente(self):
         global PASTA_PDFS
+        self.especies_padrao = ["1 - Medicamento", "2 - Material Hospitalar"]
+        
         if os.path.exists(ARQUIVO_CONFIG):
             try:
                 with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
                     dados = json.load(f)
                     PASTA_PDFS = dados.get("pasta_pdfs", "PDFs_Recebimento")
+                    if "especies" in dados:
+                        self.especies_padrao = dados["especies"]
             except:
                 pass
 
@@ -396,8 +427,8 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.btn_reload = ctk.CTkButton(self.sidebar_frame, text="🔄 Atualizar Sistema", fg_color="transparent", text_color=C_TEXT_MUTED, hover_color="#e0e0e0", command=self.reload_sistema)
         self.btn_reload.pack(side="bottom", pady=(0, 10))
 
-        self.btn_config = ctk.CTkButton(self.sidebar_frame, text="⚙️ Diretório Excel", fg_color="transparent", text_color=C_TEXT_MUTED, hover_color="#e0e0e0", command=self.abrir_configuracoes)
-        self.btn_config.pack(side="bottom", pady=(0, 10))
+        self.btn_ajustes = ctk.CTkButton(self.sidebar_frame, text="⚙️ Ajustes", fg_color="transparent", text_color=C_TEXT_MUTED, hover_color="#e0e0e0", command=self.abrir_janela_ajustes)
+        self.btn_ajustes.pack(side="bottom", pady=(0, 10))
 
         self.btn_abrir_excel = ctk.CTkButton(
             self.sidebar_frame, text="📊 Abrir Planilha", 
@@ -422,20 +453,105 @@ class SistemaRecebimentoApp(ctk.CTk):
 
     def abrir_configuracoes(self):
         global NOME_ARQUIVO
-        novo_caminho = filedialog.askopenfilename(title="Mudar Planilha Alvo", filetypes=[("Excel files", "*.xlsx")])
-        if novo_caminho:
-            NOME_ARQUIVO = novo_caminho
+    def abrir_janela_ajustes(self):
+        pop = ctk.CTkToplevel(self)
+        pop.title("Ajustes do Sistema")
+        pop.geometry("500x550")
+        pop.resizable(False, False)
+        pop.attributes("-topmost", True)
+        pop.transient(self)
+        
+        # Centralizar
+        pop.update_idletasks()
+        w = pop.winfo_width()
+        h = pop.winfo_height()
+        x = (pop.winfo_screenwidth() // 2) - (w // 2)
+        y = (pop.winfo_screenheight() // 2) - (h // 2)
+        pop.geometry(f"+{x}+{y}")
+        
+        ctk.CTkLabel(pop, text="Configurações e Ajustes", font=("Arial", 18, "bold"), text_color=C_PRIMARY).pack(pady=(20, 20))
+        
+        # Secao 1: Diretorio Excel
+        frame_excel = ctk.CTkFrame(pop, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0")
+        frame_excel.pack(fill="x", padx=20, pady=(0, 20))
+        
+        ctk.CTkLabel(frame_excel, text="Diretório da Planilha (Excel):", font=("Arial", 14, "bold"), text_color=C_TEXT).pack(anchor="w", padx=15, pady=(15, 5))
+        
+        self.lbl_excel_path = ctk.CTkLabel(frame_excel, text=NOME_ARQUIVO, text_color=C_TEXT_MUTED, wraplength=400, justify="left")
+        self.lbl_excel_path.pack(anchor="w", padx=15, pady=(0, 10))
+        
+        def alterar_excel():
+            global NOME_ARQUIVO
+            novo_caminho = filedialog.askopenfilename(title="Mudar Planilha Alvo", filetypes=[("Excel files", "*.xlsx")])
+            if novo_caminho:
+                NOME_ARQUIVO = novo_caminho
+                self.lbl_excel_path.configure(text=NOME_ARQUIVO)
+                dados = {}
+                if os.path.exists(ARQUIVO_CONFIG):
+                    try:
+                        with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
+                            dados = json.load(f)
+                    except: pass
+                dados["excel_path"] = NOME_ARQUIVO
+                with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
+                    json.dump(dados, f, ensure_ascii=False, indent=4)
+                messagebox.showinfo("Sucesso", f"O sistema agora está lendo e salvando em:\n{NOME_ARQUIVO}", parent=pop)
+
+        ctk.CTkButton(frame_excel, text="Alterar Planilha", command=alterar_excel, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, width=120).pack(anchor="e", padx=15, pady=(0, 15))
+        
+        # Secao 2: Especies
+        frame_esp = ctk.CTkFrame(pop, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0")
+        frame_esp.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+        
+        ctk.CTkLabel(frame_esp, text="Gerenciar Espécies (Ex: 1 - Medicamento):", font=("Arial", 14, "bold"), text_color=C_TEXT).pack(anchor="w", padx=15, pady=(15, 5))
+        
+        self.scroll_esp = ctk.CTkScrollableFrame(frame_esp, fg_color="transparent", height=150)
+        self.scroll_esp.pack(fill="both", expand=True, padx=10, pady=5)
+        
+        def salvar_especies_json():
             dados = {}
             if os.path.exists(ARQUIVO_CONFIG):
                 try:
                     with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
                         dados = json.load(f)
                 except: pass
-            dados["excel_path"] = NOME_ARQUIVO
+            dados["especies"] = self.especies_padrao
             with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
                 json.dump(dados, f, ensure_ascii=False, indent=4)
-            messagebox.showinfo("Sucesso", f"O sistema agora está lendo e salvando em:\n{NOME_ARQUIVO}")
+                
+            # Update main UI combos if they exist
+            if hasattr(self, 'entrada_especie'):
+                self.entrada_especie.configure(values=self.especies_padrao)
 
+        def atualizar_lista_especies():
+            for widget in self.scroll_esp.winfo_children():
+                widget.destroy()
+            for esp in self.especies_padrao:
+                row = ctk.CTkFrame(self.scroll_esp, fg_color="transparent")
+                row.pack(fill="x", pady=2)
+                ctk.CTkLabel(row, text=esp, text_color=C_TEXT).pack(side="left", padx=5)
+                btn_del = ctk.CTkButton(row, text="X", width=30, fg_color="#d9534f", hover_color="#c9302c",
+                                        command=lambda e=esp: (self.especies_padrao.remove(e), salvar_especies_json(), atualizar_lista_especies()))
+                btn_del.pack(side="right", padx=5)
+                
+        atualizar_lista_especies()
+        
+        add_frame_esp = ctk.CTkFrame(frame_esp, fg_color="transparent")
+        add_frame_esp.pack(fill="x", padx=15, pady=(10, 15))
+        
+        entry_nova_esp = ctk.CTkEntry(add_frame_esp, placeholder_text="Ex: 3 - Insumos", width=200)
+        entry_nova_esp.pack(side="left", padx=(0, 10), expand=True, fill="x")
+        
+        def adicionar_especie():
+            val = entry_nova_esp.get().strip()
+            if val and val not in self.especies_padrao:
+                self.especies_padrao.append(val)
+                salvar_especies_json()
+                atualizar_lista_especies()
+                entry_nova_esp.delete(0, 'end')
+                
+        ctk.CTkButton(add_frame_esp, text="Adicionar", width=80, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, command=adicionar_especie).pack(side="right")
+        
     def abrir_configuracoes_pdf(self):
         global PASTA_PDFS
         novo_caminho = filedialog.askdirectory(title="Mudar Diretório Base de PDFs")
@@ -493,8 +609,8 @@ class SistemaRecebimentoApp(ctk.CTk):
 
         # 3. Finalização (Após API ou Inserção)
         ctk.CTkLabel(form_frame, text="Espécie:", text_color=C_TEXT).grid(row=3, column=0, sticky="w", pady=(0, 5))
-        opcoes_especie = ["1 - Medicamento", "2 - Material Hospitalar"]
-        self.entrada_especie = ctk.CTkOptionMenu(form_frame, width=200, values=opcoes_especie, fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c")
+        self.entrada_especie = ctk.CTkOptionMenu(form_frame, width=200, values=self.especies_padrao, fg_color="#FFFFFF", text_color="#333333", button_color="#CCCCCC", button_hover_color="#BBBBBB")
+        self.entrada_especie.set("Selecione...")
         self.entrada_especie.grid(row=4, column=0, sticky="w", pady=(0, 15))
         # binding is not straightforward with OptionMenu, so we omit return binding here
 
@@ -695,8 +811,8 @@ class SistemaRecebimentoApp(ctk.CTk):
         if data_emissao: entry_emissao.insert(0, data_emissao)
 
         ctk.CTkLabel(popup, text="Espécie:").pack(anchor="w", padx=50)
-        opcoes_especie = ["1 - Medicamento", "2 - Material Hospitalar"]
-        entry_especie = ctk.CTkOptionMenu(popup, width=350, values=opcoes_especie, fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c")
+        entry_especie = ctk.CTkOptionMenu(popup, width=350, values=self.especies_padrao, fg_color="#FFFFFF", text_color="#333333", button_color="#CCCCCC", button_hover_color="#BBBBBB")
+        entry_especie.set("Selecione...")
         entry_especie.pack(padx=50, pady=(0, 5))
 
         ctk.CTkLabel(popup, text="Qtd. Volumes:").pack(anchor="w", padx=50)
@@ -732,11 +848,14 @@ class SistemaRecebimentoApp(ctk.CTk):
             v_text = entry_volumes.get().strip()
             val_text = entry_valor.get().strip().replace(",", ".")
             
-            if not c_text or not f_text or not n_text or not emi_text or not e_text or not v_text or not val_text:
-                messagebox.showwarning("Campos Vazios", "Por favor, preencha todos os campos para salvar.", parent=popup)
-                return
             if len(c_text) != 44 or not c_text.isdigit():
-                messagebox.showwarning("Chave Inválida", "A Chave de Acesso precisa ter exatamente 44 números.", parent=popup)
+                messagebox.showwarning("Aviso", "A chave de acesso deve conter 44 números.")
+                return
+            if not f_text or not n_text or not emi_text or not v_text or not val_text:
+                messagebox.showwarning("Aviso", "Preencha todos os campos obrigatórios (Fornecedor, NF, Emissão, Volumes, Valor).")
+                return
+            if not e_text or e_text == "Selecione...":
+                messagebox.showwarning("Aviso", "Selecione uma Espécie válida.")
                 return
             if not v_text.isdigit():
                 messagebox.showwarning("Dados Inválidos", "O campo 'Qtd. Volumes' deve conter apenas números.", parent=popup)
@@ -800,8 +919,8 @@ class SistemaRecebimentoApp(ctk.CTk):
         especie = self.entrada_especie.get().strip()
         volumes = self.entrada_volumes.get().strip()
 
-        if not especie or not volumes:
-            messagebox.showwarning("Aviso", "Preencha a Espécie e Volumes antes de salvar.")
+        if not especie or especie == "Selecione..." or not volumes:
+            messagebox.showwarning("Aviso", "Preencha a Espécie e Volumes corretamente antes de salvar.")
             return
 
         agora = datetime.now()
@@ -873,7 +992,7 @@ class SistemaRecebimentoApp(ctk.CTk):
 
         ctk.CTkLabel(search_frame, text="Pesquisar por:", text_color=C_TEXT).grid(row=0, column=0, sticky="w", padx=(0, 10))
         self.modo_pesquisa = ctk.CTkOptionMenu(
-            search_frame, values=["Chave de Acesso", "Fornecedor", "Data Recebimento", "Data Emissão"],
+            search_frame, values=["Chave de Acesso", "Fornecedor", "Colaborador", "Data Recebimento", "Data Emissão"],
             fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c", width=145, command=self.trocar_campo_busca
         )
         self.modo_pesquisa.grid(row=1, column=0, pady=(5, 0), padx=(0, 10))
@@ -927,11 +1046,13 @@ class SistemaRecebimentoApp(ctk.CTk):
         try:
             wb = openpyxl.load_workbook(NOME_ARQUIVO, data_only=True, read_only=True)
             encontrado = False
-            for sheet_name in wb.sheetnames:
+            for sheet_name in reversed(wb.sheetnames):
                 ws = wb[sheet_name]
-                for row in ws.iter_rows(min_row=2, values_only=True):
+                todas_linhas = list(ws.iter_rows(min_row=2, values_only=True))
+                for row in reversed(todas_linhas):
                     dado_alvo = ""
                     if modo == "Data Recebimento" and len(row) > 0 and row[0]: dado_alvo = str(row[0])
+                    elif modo == "Colaborador" and len(row) > 1 and row[1]: dado_alvo = str(row[1])
                     elif modo == "Fornecedor" and len(row) > 2 and row[2]: dado_alvo = str(row[2])
                     elif modo == "Data Emissão" and len(row) > 4 and row[4]: dado_alvo = str(row[4])
                     elif modo == "Chave de Acesso" and len(row) > 5 and row[5]: dado_alvo = str(row[5])
@@ -1043,13 +1164,14 @@ class SistemaRecebimentoApp(ctk.CTk):
     # ABA 3: RELATÓRIOS
     # =========================================================================
     def construir_aba_relatorio(self):
-        container = ctk.CTkFrame(self.tab_relatorio, fg_color="transparent")
-        container.pack(expand=True, fill="both", padx=20, pady=20)
+        # View 1: Filtros
+        self.rel_filtro_view = ctk.CTkFrame(self.tab_relatorio, fg_color="transparent")
+        self.rel_filtro_view.pack(expand=True, fill="both", padx=20, pady=20)
         
-        titulo = ctk.CTkLabel(container, text="Gerador de Relatórios de Recebimento", font=("Arial", 16, "bold"), text_color=C_PRIMARY)
+        titulo = ctk.CTkLabel(self.rel_filtro_view, text="Gerador de Relatórios de Recebimento", font=("Arial", 16, "bold"), text_color=C_PRIMARY)
         titulo.pack(pady=(0, 20))
         
-        filtros_frame = ctk.CTkFrame(container, fg_color="transparent")
+        filtros_frame = ctk.CTkFrame(self.rel_filtro_view, fg_color="transparent")
         filtros_frame.pack(pady=10)
         
         ctk.CTkLabel(filtros_frame, text="Data Inicial:").grid(row=0, column=0, padx=10, pady=5, sticky="w")
@@ -1079,15 +1201,44 @@ class SistemaRecebimentoApp(ctk.CTk):
         
         ctk.CTkButton(filtros_frame, text="Gerar Relatório", command=self.gerar_relatorio, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER).grid(row=3, column=2, padx=10, pady=5, sticky="ew")
         
-        self.rel_resultado_frame = ctk.CTkFrame(container, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0")
+        self.rel_resultado_frame = ctk.CTkFrame(self.rel_filtro_view, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0")
         self.rel_resultado_frame.pack(fill="x", pady=10)
         
         self.rel_lbl_resumo = ctk.CTkLabel(self.rel_resultado_frame, text="Selecione os filtros e clique em Gerar Relatório.", text_color=C_TEXT_MUTED, font=("Arial", 14))
         self.rel_lbl_resumo.pack(pady=15)
         
-        self.rel_grafico_frame = ctk.CTkFrame(container, fg_color="transparent")
-        self.rel_grafico_frame.pack(fill="both", expand=True, pady=10)
+        self.btn_exportar_txt = ctk.CTkButton(self.rel_filtro_view, text="💾 Exportar para Excel", command=self.exportar_excel, fg_color="#27ae60", hover_color="#219653")
+        self.btn_exportar_txt.pack(pady=10)
+        self.btn_exportar_txt.pack_forget() 
+
+        # View 2: Chart (Fullscreen)
+        self.rel_chart_view = ctk.CTkFrame(self.tab_relatorio, fg_color="transparent")
+        
+        top_bar = ctk.CTkFrame(self.rel_chart_view, fg_color="transparent")
+        top_bar.pack(fill="x", pady=(10, 0), padx=10)
+        
+        ctk.CTkButton(top_bar, text="⬅ Voltar aos Filtros", width=120, command=self.voltar_para_filtros, fg_color=C_TEXT_MUTED, hover_color="#555555").pack(side="left")
+        ctk.CTkButton(top_bar, text="💾 Exportar para Excel", width=150, command=self.exportar_excel, fg_color="#27ae60", hover_color="#219653").pack(side="right")
+        
+        self.rel_chart_resumo_frame = ctk.CTkFrame(self.rel_chart_view, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0")
+        self.rel_chart_resumo_frame.pack(fill="x", pady=10, padx=10)
+        
+        self.rel_chart_lbl_resumo = ctk.CTkLabel(self.rel_chart_resumo_frame, text="", text_color=C_TEXT, font=("Arial", 16, "bold"))
+        self.rel_chart_lbl_resumo.pack(pady=10)
+        
+        self.rel_grafico_frame = ctk.CTkFrame(self.rel_chart_view, fg_color="transparent")
+        self.rel_grafico_frame.pack(fill="both", expand=True, padx=10, pady=(0,10))
+        
         self.canvas_grafico = None
+        self.fig_grafico = None
+        self.dados_brutos_relatorio = [] 
+        self.resumo_texto_excel = ""
+        self.resumo_dict_excel = {}
+
+    def voltar_para_filtros(self):
+        self.rel_chart_view.pack_forget()
+        self.rel_filtro_view.pack(expand=True, fill="both", padx=20, pady=20)
+
         
     def gerar_relatorio(self):
         try:
@@ -1105,6 +1256,7 @@ class SistemaRecebimentoApp(ctk.CTk):
             
         total_notas = 0
         valor_total = 0.0
+        self.dados_brutos_relatorio = []
         
         dados_fornecedores = {}
         dados_usuarios = {}
@@ -1141,18 +1293,32 @@ class SistemaRecebimentoApp(ctk.CTk):
                             dados_usuarios[colab] = dados_usuarios.get(colab, 0) + 1
                             mes_ano = f"{dt_row.month:02d}/{dt_row.year}"
                             dados_meses[mes_ano] = dados_meses.get(mes_ano, 0.0) + v
+                            
+                            self.dados_brutos_relatorio.append(row)
             wb.close()
             
             resumo_texto = f"Período: {dt_ini.strftime('%d/%m/%Y')} a {dt_fim.strftime('%d/%m/%Y')} | Colaborador: {colab_alvo}\n"
             resumo_texto += f"Total de Notas: {total_notas} | Valor Total: R$ {valor_total:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-            self.rel_lbl_resumo.configure(text=resumo_texto, text_color=C_TEXT, font=("Arial", 16, "bold"))
+            self.resumo_texto_excel = resumo_texto
             
             if self.canvas_grafico:
                 self.canvas_grafico.get_tk_widget().destroy()
                 self.canvas_grafico = None
                 
             tipo_graf = self.rel_cb_grafico.get()
-            if tipo_graf != "Nenhum" and total_notas > 0:
+            
+            if tipo_graf == "Nenhum" or total_notas == 0:
+                self.rel_lbl_resumo.configure(text=resumo_texto, text_color=C_TEXT, font=("Arial", 16, "bold"))
+                if total_notas > 0:
+                    self.btn_exportar_txt.pack(pady=10)
+                else:
+                    self.btn_exportar_txt.pack_forget()
+            else:
+                self.rel_filtro_view.pack_forget()
+                self.rel_chart_view.pack(expand=True, fill="both", padx=20, pady=20)
+                
+                self.rel_chart_lbl_resumo.configure(text=resumo_texto)
+                
                 fig, ax = plt.subplots(figsize=(8, 4))
                 fig.patch.set_facecolor(C_BG)
                 ax.set_facecolor(C_SURFACE)
@@ -1174,13 +1340,66 @@ class SistemaRecebimentoApp(ctk.CTk):
                     ax.tick_params(axis='x', rotation=45, labelsize=9)
                     
                 plt.tight_layout()
+                self.fig_grafico = fig
                 self.canvas_grafico = FigureCanvasTkAgg(fig, master=self.rel_grafico_frame)
                 self.canvas_grafico.draw()
                 self.canvas_grafico.get_tk_widget().pack(fill="both", expand=True)
-                plt.close(fig)
             
         except Exception as e:
             self.rel_lbl_resumo.configure(text=f"Erro ao gerar relatório:\n{e}", text_color="#d9534f")
+
+    def exportar_excel(self):
+        if not self.dados_brutos_relatorio:
+            messagebox.showwarning("Aviso", "Não há dados para exportar.")
+            return
+            
+        caminho_salvar = filedialog.asksaveasfilename(
+            title="Salvar Relatório Excel", 
+            defaultextension=".xlsx", 
+            initialfile=f"Relatorio_NF_{datetime.now().strftime('%d-%m-%Y')}.xlsx",
+            filetypes=[("Planilha Excel", "*.xlsx")]
+        )
+        
+        if not caminho_salvar:
+            return
+            
+        try:
+            wb = openpyxl.Workbook()
+            ws_resumo = wb.active
+            ws_resumo.title = "Resumo"
+            
+            linhas_resumo = self.resumo_texto_excel.split('\n')
+            ws_resumo.append([linhas_resumo[0]])
+            ws_resumo.append([linhas_resumo[1]])
+            ws_resumo.append([])
+            
+            if self.fig_grafico:
+                import io
+                img_data = io.BytesIO()
+                self.fig_grafico.savefig(img_data, format='png', facecolor='#ffffff')
+                img_data.seek(0)
+                
+                img_excel = XLImage(img_data)
+                img_excel.width = 600
+                img_excel.height = 300
+                ws_resumo.add_image(img_excel, "A5")
+                
+            ws_brutos = wb.create_sheet("Dados Filtrados")
+            cabecalho = ["DATA REC.", "COLABORADOR", "FORNECEDOR", "NOTA FISCAL", "DATA EMISSÃO", "CHAVE DE ACESSO", "ESPECIE", "QTD VOL.", "VALOR TOTAL", "HORÁRIO REC.", "NF PROBLEMA", "LINK PDF"]
+            ws_brutos.append(cabecalho)
+            for row in self.dados_brutos_relatorio:
+                ws_brutos.append(row)
+                
+            wb.save(caminho_salvar)
+            
+            resp = messagebox.askyesno("Sucesso", "Relatório gerado com sucesso!\nDeseja abrir o arquivo agora?")
+            if resp:
+                os.startfile(caminho_salvar)
+            else:
+                self.voltar_para_filtros()
+                
+        except Exception as e:
+            messagebox.showerror("Erro", f"Ocorreu um erro ao exportar:\n{e}")
 
 # =========================================================================
 # INICIALIZAÇÃO DO PROGRAMA

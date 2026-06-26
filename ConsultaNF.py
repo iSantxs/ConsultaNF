@@ -15,9 +15,6 @@ import sys
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 import ctypes
 from openpyxl.drawing.image import Image as XLImage
-import sys
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-import ctypes
 
 try:
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ConsultaNF.App")
@@ -273,12 +270,15 @@ class SistemaRecebimentoApp(ctk.CTk):
         global NOME_ARQUIVO
         
         if os.path.exists(ARQUIVO_CONFIG):
-            with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
-                dados = json.load(f)
-                caminho_salvo = dados.get("excel_path", "")
-                if os.path.exists(caminho_salvo):
-                    NOME_ARQUIVO = caminho_salvo
-                    return
+            try:
+                with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
+                    dados = json.load(f)
+                    caminho_salvo = dados.get("excel_path", "")
+                    if os.path.exists(caminho_salvo):
+                        NOME_ARQUIVO = caminho_salvo
+                        return
+            except:
+                pass  # Config corrompido — pede reconfiguração normalmente
 
         resposta = messagebox.askyesnocancel(
             "Configuração Inicial", 
@@ -315,6 +315,7 @@ class SistemaRecebimentoApp(ctk.CTk):
     def preparar_ambiente(self):
         global PASTA_PDFS
         self.especies_padrao = ["1 - Medicamento", "2 - Material Hospitalar"]
+        self.usuarios_padrao = ["Ithalo Dias", "Nathan Barbosa", "Alex Junior"]
         
         if os.path.exists(ARQUIVO_CONFIG):
             try:
@@ -323,6 +324,8 @@ class SistemaRecebimentoApp(ctk.CTk):
                     PASTA_PDFS = dados.get("pasta_pdfs", "PDFs_Recebimento")
                     if "especies" in dados:
                         self.especies_padrao = dados["especies"]
+                    if "usuarios" in dados:
+                        self.usuarios_padrao = dados["usuarios"]
             except:
                 pass
 
@@ -392,11 +395,15 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.sidebar_frame.pack(side="left", fill="y")
         
         try:
-            url_logo = "https://www.unimedvr.com.br/litoral/img/logo-nova.png" 
-            resposta = requests.get(url_logo, timeout=5)
-            resposta.raise_for_status() 
-            
-            raw_img = Image.open(io.BytesIO(resposta.content))
+            caminho_logo = resource_path("logo.png")
+            if os.path.exists(caminho_logo):
+                raw_img = Image.open(caminho_logo)
+            else:
+                url_logo = "https://www.unimedvr.com.br/litoral/img/logo-nova.png" 
+                resposta = requests.get(url_logo, timeout=5)
+                resposta.raise_for_status() 
+                import io
+                raw_img = Image.open(io.BytesIO(resposta.content))
             nova_largura = 160
             proporcao = (nova_largura / float(raw_img.size[0]))
             nova_altura = int((float(raw_img.size[1]) * float(proporcao)))
@@ -451,8 +458,6 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.construir_aba_consulta()
         self.construir_aba_relatorio()
 
-    def abrir_configuracoes(self):
-        global NOME_ARQUIVO
     def abrir_janela_ajustes(self):
         pop = ctk.CTkToplevel(self)
         pop.title("Ajustes do Sistema")
@@ -609,9 +614,15 @@ class SistemaRecebimentoApp(ctk.CTk):
 
         # 3. Finalização (Após API ou Inserção)
         ctk.CTkLabel(form_frame, text="Espécie:", text_color=C_TEXT).grid(row=3, column=0, sticky="w", pady=(0, 5))
-        self.entrada_especie = ctk.CTkOptionMenu(form_frame, width=200, values=self.especies_padrao, fg_color="#FFFFFF", text_color="#333333", button_color="#CCCCCC", button_hover_color="#BBBBBB")
-        self.entrada_especie.set("Selecione...")
-        self.entrada_especie.grid(row=4, column=0, sticky="w", pady=(0, 15))
+        self.frame_especie = ctk.CTkFrame(form_frame, border_width=2, border_color="#979DA2", fg_color="transparent", corner_radius=6)
+        self.frame_especie.grid(row=4, column=0, sticky="w", pady=(0, 15))
+        self.entrada_especie = ctk.CTkOptionMenu(
+            self.frame_especie, width=196, values=self.especies_padrao, 
+            fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5",
+            dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", dropdown_hover_color="#e0e0e0", corner_radius=4
+        )
+        self.entrada_especie.set("")
+        self.entrada_especie.pack(padx=2, pady=2)
         # binding is not straightforward with OptionMenu, so we omit return binding here
 
         ctk.CTkLabel(form_frame, text="Qtd. Volumes:", text_color=C_TEXT).grid(row=3, column=1, sticky="w", pady=(0, 5), padx=20)
@@ -702,15 +713,74 @@ class SistemaRecebimentoApp(ctk.CTk):
         caminho_pdf = filedialog.askopenfilename(title="Selecione o arquivo PDF", filetypes=[("Arquivos PDF", "*.pdf")])
         if not caminho_pdf: return
         
-        try:
-            # Transforma o PDF local em base64 e guarda na memória para o sistema criar a cópia física na hora de salvar
-            with open(caminho_pdf, "rb") as f:
-                self.pdf_b64_atual = base64.b64encode(f.read()).decode('utf-8')
-            
-            self.adicionar_log("📄 PDF anexado localmente. Por favor, digite os dados da nota.")
-            self.abrir_popup_manual()
-        except Exception as e:
-            messagebox.showerror("Erro", f"Falha ao processar o arquivo PDF: {e}")
+        self.adicionar_log("📄 PDF selecionado. Processando em segundo plano...")
+        self.btn_registrar.configure(state="disabled")
+
+        def processar_pdf_em_thread():
+            try:
+                import PyPDF2
+                import re
+
+                with open(caminho_pdf, "rb") as f:
+                    self.pdf_b64_atual = base64.b64encode(f.read()).decode('utf-8')
+                
+                texto_pdf = ""
+                try:
+                    with open(caminho_pdf, "rb") as f:
+                        leitor = PyPDF2.PdfReader(f)
+                        for pagina in leitor.pages:
+                            texto_extraido = pagina.extract_text()
+                            if texto_extraido:
+                                texto_pdf += texto_extraido + "\n"
+                except: pass
+                
+                chave = ""
+                nf = ""
+                fornecedor = ""
+                data_emi = ""
+                valor = ""
+                
+                chave_match = re.search(r'\b(?:\d[\s\.\-]*){44}\b', texto_pdf)
+                if chave_match:
+                    chave = re.sub(r'[\s\.\-]', '', chave_match.group())
+                    try: nf = str(int(chave[25:34]))
+                    except: pass
+                    
+                if not nf:
+                    nf_match = re.search(r'N[\s]*[º°\.]?[\s]*([0-9\.]+)', texto_pdf, re.IGNORECASE)
+                    if nf_match:
+                        try: nf = str(int(nf_match.group(1).replace('.', '')))
+                        except: pass
+                    
+                data_match = re.search(r'DATA DA EMISSÃO\s*\n\s*(\d{2}/\d{2}/\d{4})', texto_pdf)
+                if data_match:
+                    data_emi = data_match.group(1)[:10]
+                elif re.search(r'(\d{2}/\d{2}/\d{4})', texto_pdf):
+                    data_emi = re.search(r'(\d{2}/\d{2}/\d{4})', texto_pdf).group(1)[:10]
+                    
+                valor_match = re.search(r'VALOR TOTAL(?: DA NOTA)?[\s\S]{0,80}?R?\$?[\s]*([0-9\.]+,\d{2})', texto_pdf, re.IGNORECASE)
+                if valor_match:
+                    valor = valor_match.group(1).strip()
+                if not valor:
+                    valor_match = re.search(r'V\.? TOTAL[\s\S]{0,80}?R?\$?[\s]*([0-9\.]+,\d{2})', texto_pdf, re.IGNORECASE)
+                    if valor_match: valor = valor_match.group(1).strip()
+
+                forn_match = re.search(r'(?:NOME\s*/\s*RAZÃO\s*SOCIAL|IDENTIFICAÇÃO\s*DO\s*EMITENTE|EMITENTE)\s*\n\s*([A-Z0-9\-\.\s&]{5,60})\b', texto_pdf, re.IGNORECASE)
+                if forn_match:
+                    fornecedor = forn_match.group(1).strip()
+                
+                if not fornecedor:
+                    linhas = [L.strip() for L in texto_pdf.split('\n') if L.strip()]
+                    for L in linhas[:6]:
+                        if L.isupper() and len(L) > 5 and "DANFE" not in L and "DOCUMENTO" not in L and "NOTA FISCAL" not in L:
+                            fornecedor = L
+                            break
+                
+                self.after(0, lambda: self.abrir_popup_manual(chave=chave, nf=nf, fornecedor=fornecedor, data_emissao=data_emi, valor=valor))
+            except Exception as e:
+                self.after(0, lambda: messagebox.showerror("Erro", f"Falha ao processar o arquivo PDF: {e}"))
+
+        threading.Thread(target=processar_pdf_em_thread, daemon=True).start()
 
     # --- FLUXO DE API NORMAL ---
     def iniciar_consulta_api(self):
@@ -811,9 +881,15 @@ class SistemaRecebimentoApp(ctk.CTk):
         if data_emissao: entry_emissao.insert(0, data_emissao)
 
         ctk.CTkLabel(popup, text="Espécie:").pack(anchor="w", padx=50)
-        entry_especie = ctk.CTkOptionMenu(popup, width=350, values=self.especies_padrao, fg_color="#FFFFFF", text_color="#333333", button_color="#CCCCCC", button_hover_color="#BBBBBB")
-        entry_especie.set("Selecione...")
-        entry_especie.pack(padx=50, pady=(0, 5))
+        frame_especie_popup = ctk.CTkFrame(popup, border_width=2, border_color="#979DA2", fg_color="transparent", corner_radius=6)
+        frame_especie_popup.pack(padx=50, pady=(0, 5))
+        entry_especie = ctk.CTkOptionMenu(
+            frame_especie_popup, width=346, values=self.especies_padrao, 
+            fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5",
+            dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", dropdown_hover_color="#e0e0e0", corner_radius=4
+        )
+        entry_especie.set("")
+        entry_especie.pack(padx=2, pady=2)
 
         ctk.CTkLabel(popup, text="Qtd. Volumes:").pack(anchor="w", padx=50)
         entry_volumes = ctk.CTkEntry(popup, width=350)
@@ -846,7 +922,14 @@ class SistemaRecebimentoApp(ctk.CTk):
             emi_text = entry_emissao.get().strip()
             e_text = entry_especie.get().strip()
             v_text = entry_volumes.get().strip()
-            val_text = entry_valor.get().strip().replace(",", ".")
+            
+            val_raw = entry_valor.get().replace("R$", "").strip()
+            if "," in val_raw and "." in val_raw:
+                val_text = val_raw.replace(".", "").replace(",", ".")
+            elif "," in val_raw:
+                val_text = val_raw.replace(",", ".")
+            else:
+                val_text = val_raw
             
             if len(c_text) != 44 or not c_text.isdigit():
                 messagebox.showwarning("Aviso", "A chave de acesso deve conter 44 números.")
@@ -854,7 +937,7 @@ class SistemaRecebimentoApp(ctk.CTk):
             if not f_text or not n_text or not emi_text or not v_text or not val_text:
                 messagebox.showwarning("Aviso", "Preencha todos os campos obrigatórios (Fornecedor, NF, Emissão, Volumes, Valor).")
                 return
-            if not e_text or e_text == "Selecione...":
+            if not e_text or e_text == "Selecione..." or e_text == "":
                 messagebox.showwarning("Aviso", "Selecione uma Espécie válida.")
                 return
             if not v_text.isdigit():
@@ -893,6 +976,22 @@ class SistemaRecebimentoApp(ctk.CTk):
         entry_volumes.bind("<Return>", lambda e: entry_valor.focus())
         entry_valor.bind("<Return>", confirmar_manual)
 
+        def ao_fechar_popup():
+            """Garante que fechar o popup pelo X reseta o estado do formulário corretamente."""
+            self.chave_atual = None
+            self.nf_atual = None
+            self.fornecedor_atual = None
+            self.data_emissao_atual = ""
+            self.valor_atual = ""
+            self.pdf_b64_atual = None
+            self.btn_registrar.configure(state="disabled")
+            self.entrada_chave.configure(state="normal")
+            self.entrada_chave.delete(0, 'end')
+            self.entrada_chave.focus()
+            popup.destroy()
+
+        popup.protocol("WM_DELETE_WINDOW", ao_fechar_popup)
+
         ctk.CTkButton(popup, text="Salvar e Registrar", command=confirmar_manual, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, width=200).pack()
         if not chave: entry_chave_popup.focus()
         else: entry_volumes.focus()
@@ -919,7 +1018,7 @@ class SistemaRecebimentoApp(ctk.CTk):
         especie = self.entrada_especie.get().strip()
         volumes = self.entrada_volumes.get().strip()
 
-        if not especie or especie == "Selecione..." or not volumes:
+        if not especie or especie == "Selecione..." or especie == "" or not volumes:
             messagebox.showwarning("Aviso", "Preencha a Espécie e Volumes corretamente antes de salvar.")
             return
 
@@ -961,17 +1060,24 @@ class SistemaRecebimentoApp(ctk.CTk):
             
             salvo = False
             while not salvo:
-                try: wb.save(NOME_ARQUIVO); salvo = True
-                except PermissionError: messagebox.showerror("Erro", f"A planilha '{NOME_ARQUIVO}' está aberta. Feche para salvar!")
+                try: 
+                    wb.save(NOME_ARQUIVO)
+                    salvo = True
+                except PermissionError:
+                    resp = messagebox.askretrycancel("Erro de Permissão", f"A planilha '{NOME_ARQUIVO}' está aberta em outro programa.\n\nFeche a planilha e clique em 'Repetir'.\nSe clicar em 'Cancelar', esta nota NÃO será salva!", parent=self)
+                    if not resp:
+                        wb.close()
+                        return
             
             wb.close()
             ajustar_colunas_excel(NOME_ARQUIVO)
             
             self.adicionar_log(f"✅ Sucesso! NF {self.nf_atual} armazenada na aba '{aba_atual}'.")
+            messagebox.showinfo("Sucesso", f"A Nota Fiscal {self.nf_atual} foi registrada com sucesso!")
             
             self.chave_atual = None; self.nf_atual = None; self.fornecedor_atual = None; self.pdf_b64_atual = None; self.data_emissao_atual = ""; self.texto_problema = ""; self.valor_atual = ""
             self.entrada_chave.configure(state="normal")
-            self.entrada_chave.delete(0, 'end'); self.entrada_volumes.delete(0, 'end')
+            self.entrada_chave.delete(0, 'end'); self.entrada_volumes.delete(0, 'end'); self.entrada_especie.set("")
             self.check_problema.deselect() 
             self.btn_registrar.configure(state="disabled")
             self.entrada_chave.focus()
@@ -1003,6 +1109,11 @@ class SistemaRecebimentoApp(ctk.CTk):
 
         self.entrada_data = DateEntry(search_frame, width=15, background=C_PRIMARY, foreground='white', borderwidth=2, date_pattern='dd/mm/yy')
         self.entrada_data.grid_remove()
+        
+        self.frame_colaborador = ctk.CTkFrame(search_frame, border_width=2, border_color="#979DA2", fg_color="transparent", corner_radius=6)
+        self.entrada_colaborador = ctk.CTkOptionMenu(self.frame_colaborador, values=self.usuarios_padrao, fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5", dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", corner_radius=4)
+        self.entrada_colaborador.pack(padx=2, pady=2, fill="both", expand=True)
+        self.frame_colaborador.grid_remove()
 
         action_frame = ctk.CTkFrame(search_frame, fg_color="transparent")
         action_frame.grid(row=1, column=2, sticky="e", pady=(5, 0))
@@ -1017,23 +1128,28 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.lbl_placeholder.pack(pady=20)
 
     def trocar_campo_busca(self, modo_selecionado):
+        self.entrada_pesquisa.grid_remove()
+        self.entrada_data.grid_remove()
+        self.frame_colaborador.grid_remove()
+        
         if modo_selecionado in ["Data Recebimento", "Data Emissão"]:
-            self.entrada_pesquisa.grid_remove() 
             self.entrada_data.grid(row=1, column=1, sticky="w", pady=(5, 0), padx=(0, 10)) 
+        elif modo_selecionado == "Colaborador":
+            self.frame_colaborador.grid(row=1, column=1, sticky="ew", pady=(5, 0), padx=(0, 10))
         else:
-            self.entrada_data.grid_remove() 
-            self.entrada_pesquisa.grid(row=1, column=1, sticky="ew", pady=(5, 0), padx=(0, 10)) 
+            self.entrada_pesquisa.grid(row=1, column=1, sticky="ew", pady=(5, 0), padx=(0, 10))
 
     def limpar_consulta(self):
         self.entrada_pesquisa.delete(0, 'end')
         for widget in self.resultados_frame.winfo_children(): widget.destroy()
         self.lbl_placeholder = ctk.CTkLabel(self.resultados_frame, text="Escolha um modo de pesquisa, digite o termo e aperte Enter.", text_color=C_TEXT_MUTED, font=("Arial", 14))
         self.lbl_placeholder.pack(pady=20)
-        if self.modo_pesquisa.get() not in ["Data Recebimento", "Data Emissão"]: self.entrada_pesquisa.focus()
+        if self.modo_pesquisa.get() not in ["Data Recebimento", "Data Emissão", "Colaborador"]: self.entrada_pesquisa.focus()
 
     def realizar_consulta(self):
         modo = self.modo_pesquisa.get()
         if modo in ["Data Recebimento", "Data Emissão"]: termo = self.entrada_data.get().strip().lower()
+        elif modo == "Colaborador": termo = self.entrada_colaborador.get().strip().lower()
         elif modo == "Chave de Acesso": termo = self.entrada_pesquisa.get().replace(" ", "").strip()
         else: termo = self.entrada_pesquisa.get().strip().lower()
         
@@ -1067,7 +1183,6 @@ class SistemaRecebimentoApp(ctk.CTk):
             ctk.CTkLabel(self.resultados_frame, text=f"Erro ao ler a planilha: {e}", text_color="#d9534f").pack(pady=20)
 
     def criar_cartao_resultado(self, row, sheet_name):
-        data_rec = row[0] if len(row) > 0 else ""; colab = row[1] if len(row) > 1 else ""; forn = row[2] if len(row) > 2 else ""
         data_rec = row[0] if len(row) > 0 else ""; colab = row[1] if len(row) > 1 else ""; forn = row[2] if len(row) > 2 else ""
         nf = row[3] if len(row) > 3 else ""; data_emi = row[4] if len(row) > 4 else ""; chave = row[5] if len(row) > 5 else ""
         esp = row[6] if len(row) > 6 else ""; vol = row[7] if len(row) > 7 else ""; valor = row[8] if len(row) > 8 else ""
@@ -1118,20 +1233,23 @@ class SistemaRecebimentoApp(ctk.CTk):
                 try:
                     caminho_pdf = str(link).split('HYPERLINK("')[1].split('",')[0]
                     if os.path.exists(caminho_pdf):
-                        os.startfile(caminho_pdf)
+                        try: os.startfile(caminho_pdf)
+                        except Exception as e: messagebox.showerror("Erro", f"Não foi possível abrir o PDF.\nDetalhe: {e}", parent=self)
                         return
                 except: pass
             
             nome_pdf = f"NF_{nf}_{str(chave)[:10]}.pdf"
             caminho_pdf = os.path.abspath(os.path.join(PASTA_PDFS, nome_pdf))
             if os.path.exists(caminho_pdf): 
-                os.startfile(caminho_pdf)
+                try: os.startfile(caminho_pdf)
+                except Exception as e: messagebox.showerror("Erro", f"Não foi possível abrir o PDF.\nDetalhe: {e}", parent=self)
                 return
                 
             for mes in MESES:
                 caminho_pdf_mes = os.path.abspath(os.path.join(PASTA_PDFS, mes, nome_pdf))
                 if os.path.exists(caminho_pdf_mes):
-                    os.startfile(caminho_pdf_mes)
+                    try: os.startfile(caminho_pdf_mes)
+                    except Exception as e: messagebox.showerror("Erro", f"Não foi possível abrir o PDF.\nDetalhe: {e}", parent=self)
                     return
                     
             messagebox.showwarning("Aviso", "O PDF físico desta nota não foi gerado ou foi removido.", parent=self)
@@ -1155,7 +1273,8 @@ class SistemaRecebimentoApp(ctk.CTk):
                         break
                 if encontrou: break
             wb.close()
-            if encontrou: messagebox.showinfo("Sucesso", "O registro foi excluído da planilha!"); self.realizar_consulta() 
+            ajustar_colunas_excel(NOME_ARQUIVO)
+            if encontrou: messagebox.showinfo("Sucesso", "O registro foi excluído da planilha!"); self.realizar_consulta()
             else: messagebox.showwarning("Erro", "O registro não pôde ser localizado fisicamente no arquivo.")
         except PermissionError:
             messagebox.showerror("Erro", "A planilha está aberta no Excel. Feche-a antes de continuar.")
@@ -1194,10 +1313,22 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.rel_cb_colab = ctk.CTkOptionMenu(filtros_frame, values=self.rel_colaboradores, fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c")
         self.rel_cb_colab.grid(row=1, column=2, padx=10, pady=5, sticky="ew")
         
-        ctk.CTkLabel(filtros_frame, text="Gráfico:").grid(row=2, column=0, padx=10, pady=5, sticky="w")
-        self.rel_opcoes_grafico = ["Nenhum", "Fornecedores (Qtd Notas)", "Usuários (Qtd Notas)", "Valores por Mês (R$)"]
+        ctk.CTkLabel(filtros_frame, text="Gerar com Gráfico?").grid(row=2, column=0, padx=10, pady=5, sticky="w")
+        
+        self.rel_gerar_grafico = ctk.CTkOptionMenu(
+            filtros_frame, values=["Não", "Sim"], fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c",
+            command=self.toggle_opcoes_grafico
+        )
+        self.rel_gerar_grafico.grid(row=3, column=0, padx=10, pady=5, sticky="ew")
+
+        self.lbl_tipo_grafico = ctk.CTkLabel(filtros_frame, text="Tipo de Gráfico:")
+        self.lbl_tipo_grafico.grid(row=2, column=1, padx=10, pady=5, sticky="w")
+        self.lbl_tipo_grafico.grid_remove()
+        
+        self.rel_opcoes_grafico = ["Fornecedores (Qtd Notas)", "Usuários (Qtd Notas)", "Valores por Mês (R$)"]
         self.rel_cb_grafico = ctk.CTkOptionMenu(filtros_frame, values=self.rel_opcoes_grafico, fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c")
-        self.rel_cb_grafico.grid(row=3, column=0, columnspan=2, padx=10, pady=5, sticky="ew")
+        self.rel_cb_grafico.grid(row=3, column=1, padx=10, pady=5, sticky="ew")
+        self.rel_cb_grafico.grid_remove()
         
         ctk.CTkButton(filtros_frame, text="Gerar Relatório", command=self.gerar_relatorio, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER).grid(row=3, column=2, padx=10, pady=5, sticky="ew")
         
@@ -1239,6 +1370,13 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.rel_chart_view.pack_forget()
         self.rel_filtro_view.pack(expand=True, fill="both", padx=20, pady=20)
 
+    def toggle_opcoes_grafico(self, opcao):
+        if opcao == "Sim":
+            self.lbl_tipo_grafico.grid()
+            self.rel_cb_grafico.grid()
+        else:
+            self.lbl_tipo_grafico.grid_remove()
+            self.rel_cb_grafico.grid_remove()
         
     def gerar_relatorio(self):
         try:
@@ -1285,7 +1423,13 @@ class SistemaRecebimentoApp(ctk.CTk):
                         if colab_alvo == "Todos" or colab_alvo.lower() in colab.lower():
                             total_notas += 1
                             try:
-                                v = float(valor_str.replace(",", "."))
+                                val_norm = valor_str.strip()
+                                if "," in val_norm and "." in val_norm:
+                                    v = float(val_norm.replace(".", "").replace(",", "."))
+                                elif "," in val_norm:
+                                    v = float(val_norm.replace(",", "."))
+                                else:
+                                    v = float(val_norm)
                                 valor_total += v
                             except: v = 0.0
                             
@@ -1305,7 +1449,10 @@ class SistemaRecebimentoApp(ctk.CTk):
                 self.canvas_grafico.get_tk_widget().destroy()
                 self.canvas_grafico = None
                 
-            tipo_graf = self.rel_cb_grafico.get()
+            if self.rel_gerar_grafico.get() == "Não":
+                tipo_graf = "Nenhum"
+            else:
+                tipo_graf = self.rel_cb_grafico.get()
             
             if tipo_graf == "Nenhum" or total_notas == 0:
                 self.rel_lbl_resumo.configure(text=resumo_texto, text_color=C_TEXT, font=("Arial", 16, "bold"))
@@ -1369,8 +1516,9 @@ class SistemaRecebimentoApp(ctk.CTk):
             ws_resumo.title = "Resumo"
             
             linhas_resumo = self.resumo_texto_excel.split('\n')
-            ws_resumo.append([linhas_resumo[0]])
-            ws_resumo.append([linhas_resumo[1]])
+            for linha in linhas_resumo:
+                if linha.strip():
+                    ws_resumo.append([linha])
             ws_resumo.append([])
             
             if self.fig_grafico:

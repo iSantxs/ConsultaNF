@@ -8,7 +8,7 @@ echo ===================================================
 echo.
 
 echo [1/3] Verificando e instalando dependencias (PyInstaller, etc.)...
-pip install pyinstaller customtkinter openpyxl requests tkcalendar pillow matplotlib
+pip install pyinstaller customtkinter openpyxl requests tkcalendar pillow matplotlib pypdf2
 
 echo.
 echo [2/3] Compilando o aplicativo (Isso pode levar alguns minutos)...
@@ -18,7 +18,7 @@ echo [2/3] Compilando o aplicativo (Isso pode levar alguns minutos)...
 :: --name: Nome do aplicativo final
 :: --icon: Define o icone do executavel
 :: --add-data: Anexa o arquivo de icone dentro da compilacao para ser lido em tempo de execucao
-pyinstaller --noconfirm --windowed --onedir --icon="logo.ico" --add-data "logo.ico;." --name "ConsultaNF" ConsultaNF.py
+pyinstaller --noconfirm --windowed --onedir --icon="logo.ico" --add-data "logo.ico;." --add-data "logo.png;." --name "ConsultaNF" ConsultaNF.py
 
 echo.
 echo [3/3] Limpando arquivos temporarios...

@@ -1,6 +1,6 @@
 {
     "ultimo_usuario": "Nathan Barbosa",
-    "excel_path": "C:/Users/Santxs/Desktop/ConsultaNF/RECEBIMENTO_DIARIO.xlsx",
+    "excel_path": "C:/Users/Santxs/Desktop/Recebimento_Diario.xlsx",
     "usuarios": [
         "Ithalo Dias",
         "Nathan Barbosa",
@@ -8,7 +8,6 @@
     ],
     "especies": [
         "1 - Medicamento",
-        "2 - Material Hospitalar",
-        "3 - Laboratorio"
+        "2 - Material Hospitalar"
     ]
 }

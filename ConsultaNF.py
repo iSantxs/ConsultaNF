@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 import sys
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 import ctypes
+import re
 from openpyxl.drawing.image import Image as XLImage
 
 try:
@@ -257,11 +258,13 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.nf_atual = None
         self.fornecedor_atual = None
         self.data_emissao_atual = ""
+        self.valor_atual = ""
+        self.lista_ocs_atual = []
         self.chave_atual = None
         self.pdf_b64_atual = None 
         self.texto_problema = "" 
-        self.valor_atual = ""
         
+
         self.verificar_banco_dados() 
         self.preparar_ambiente()
         self.criar_interface()
@@ -314,7 +317,19 @@ class SistemaRecebimentoApp(ctk.CTk):
 
     def preparar_ambiente(self):
         global PASTA_PDFS
-        self.especies_padrao = ["1 - Medicamento", "2 - Material Hospitalar"]
+        self.especies_padrao = [
+            "1 - Medicamento", "2 - Material Hospitalar", "3 - Ortese e Protese",
+            "5 - Copa e Cozinha", "6 - Generos Alimenticios", "7 - Material de Informatica",
+            "8 - Material de Obra", "9 - Material de Segurança", "10 - Material de Limpeza",
+            "12 - Material de Expediente", "14 - Laboratório", "23 - Chaves/ Carimbos",
+            "41 - Material Grafico", "42 - Moveis e Utensilios", "43 - Equipamento de Informatica",
+            "44 - Equipamento de Comunicação", "45 - Programa de Informatica", 
+            "48 - Benfeitoria de Moveis de Terceiros", "51 - Instrumentais", "55 - Material Eletrico",
+            "56 - Material Hidraulico", "57 - Material Acabamento", "58 - Material Infra Estrutura",
+            "59 - Material de Pintura", "60 - Material Refrigeração", "61 - Material Civil",
+            "62 - Material Vidraçaria", "63 - Material Serralheria", "64 - Material Carpintaria",
+            "65 - Material Marcenaria"
+        ]
         self.usuarios_padrao = ["Ithalo Dias", "Nathan Barbosa", "Alex Junior"]
         
         if os.path.exists(ARQUIVO_CONFIG):
@@ -336,7 +351,8 @@ class SistemaRecebimentoApp(ctk.CTk):
         aba_atual = obter_aba_mes_atual()
         cabecalhos = [
             "DATA REC.", "COLABORADOR", "FORNECEDOR", "NOTA FISCAL", "DATA EMISSÃO", 
-            "CHAVE DE ACESSO", "ESPECIE", "QTD VOL.", "VALOR TOTAL", "HORÁRIO REC.", "NF PROBLEMA", "LINK PDF"
+            "CHAVE DE ACESSO", "ESPECIE", "QTD VOL.", "VALOR TOTAL", "HORÁRIO REC.", "NF PROBLEMA", "LINK PDF",
+            "ORDEM DE COMPRA", "ENTREGA NO PRAZO", "TEMPERATURA"
         ]
 
         if not os.path.exists(NOME_ARQUIVO):
@@ -363,6 +379,14 @@ class SistemaRecebimentoApp(ctk.CTk):
                             idx_qtd = header_row.index("QTD VOL.") + 1
                             ws.insert_cols(idx_qtd + 1)
                             ws.cell(row=1, column=idx_qtd + 1, value="VALOR TOTAL")
+                            header_row.insert(idx_qtd, "VALOR TOTAL")
+                            
+                        # Add new columns if missing
+                        novas_colunas = ["ORDEM DE COMPRA", "ENTREGA NO PRAZO", "TEMPERATURA"]
+                        for col in novas_colunas:
+                            if col not in header_row:
+                                header_row.append(col)
+                                ws.cell(row=1, column=len(header_row), value=col)
                             
                 if aba_atual not in wb.sheetnames:
                     ws = wb.create_sheet(title=aba_atual)
@@ -372,7 +396,8 @@ class SistemaRecebimentoApp(ctk.CTk):
                 wb.close()
                 ajustar_colunas_excel(NOME_ARQUIVO)
             except Exception as e:
-                try: wb.close()
+                try: 
+                    if 'wb' in locals(): wb.close()
                 except: pass
 
     def verificar_duplicidade(self, chave_bipada):
@@ -589,6 +614,13 @@ class SistemaRecebimentoApp(ctk.CTk):
         else:
             messagebox.showwarning("Aviso", "O arquivo Excel ainda não foi criado ou não foi encontrado.")
 
+    def validate_temp(self, new_value):
+        if new_value == "" or new_value == "-":
+            return True
+        if re.fullmatch(r'-?\d*[\.,]?\d*', new_value):
+            return True
+        return False
+
     # =========================================================================
     # ABA 1: CADASTRO E BOTÕES DE IMPORTAÇÃO
     # =========================================================================
@@ -628,7 +660,64 @@ class SistemaRecebimentoApp(ctk.CTk):
         ctk.CTkLabel(form_frame, text="Qtd. Volumes:", text_color=C_TEXT).grid(row=3, column=1, sticky="w", pady=(0, 5), padx=20)
         self.entrada_volumes = ctk.CTkEntry(form_frame, width=200)
         self.entrada_volumes.grid(row=4, column=1, sticky="w", pady=(0, 15), padx=20)
-        self.entrada_volumes.bind("<Return>", lambda event: self.salvar_registro_excel())
+
+        # 4. Novos Campos (OC, Prazo, Temperatura)
+        ctk.CTkLabel(form_frame, text="Ordem(s) de Compra:", text_color=C_TEXT).grid(row=5, column=0, sticky="w", pady=(0, 5))
+        
+        self.frame_oc = ctk.CTkFrame(form_frame, fg_color="transparent")
+        self.frame_oc.grid(row=6, column=0, sticky="w", pady=(0, 15))
+        
+        self.entrada_oc = ctk.CTkEntry(self.frame_oc, width=120, placeholder_text="Opcional")
+        self.entrada_oc.pack(side="left")
+        
+        def adicionar_oc_auto():
+            nova = self.entrada_oc.get().strip()
+            if nova:
+                if not hasattr(self, 'lista_ocs_atual'): self.lista_ocs_atual = []
+                self.lista_ocs_atual.append(nova)
+                self.entrada_oc.delete(0, 'end')
+                self.lbl_ocs_auto.configure(text=f"OCs: {', '.join(self.lista_ocs_atual)}")
+        self.entrada_oc.bind("<Return>", lambda e: adicionar_oc_auto())
+        
+        ctk.CTkButton(self.frame_oc, text="+", width=30, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, command=adicionar_oc_auto).pack(side="left", padx=(5, 0))
+        
+        def limpar_oc_auto():
+            if hasattr(self, 'lista_ocs_atual'): self.lista_ocs_atual.clear()
+            self.lbl_ocs_auto.configure(text="OCs: Nenhuma")
+        ctk.CTkButton(self.frame_oc, text="🗑", width=30, fg_color="#d9534f", hover_color="#c9302c", command=limpar_oc_auto).pack(side="left", padx=(5, 0))
+        
+        self.lbl_ocs_auto = ctk.CTkLabel(form_frame, text="OCs: Nenhuma", text_color=C_TEXT_MUTED, font=("Arial", 11))
+        self.lbl_ocs_auto.grid(row=7, column=0, sticky="w", pady=(0, 5))
+
+        ctk.CTkLabel(form_frame, text="Entrega no prazo?:", text_color=C_TEXT).grid(row=5, column=1, sticky="w", pady=(0, 5), padx=20)
+        self.entrada_prazo = ctk.CTkOptionMenu(
+            form_frame, width=200, values=["Antecipado", "Sim", "Não"], 
+            fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5",
+            dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", dropdown_hover_color="#e0e0e0", corner_radius=4
+        )
+        self.entrada_prazo.grid(row=6, column=1, sticky="w", pady=(0, 15), padx=20)
+
+        temp_frame = ctk.CTkFrame(form_frame, fg_color="transparent")
+        temp_frame.grid(row=8, column=0, columnspan=2, sticky="w", pady=(0, 15))
+
+        ctk.CTkLabel(temp_frame, text="Temperatura adequada?:", text_color=C_TEXT).pack(side="left", padx=(0, 10))
+        
+        vcmd_temp = (self.register(self.validate_temp), '%P')
+        self.entrada_temp_valor = ctk.CTkEntry(temp_frame, width=100, placeholder_text="Ex: -12", validate="key", validatecommand=vcmd_temp)
+        
+        def on_temp_change(choice):
+            if choice == "Sim":
+                self.entrada_temp_valor.pack(side="left", padx=(10, 0))
+            else:
+                self.entrada_temp_valor.pack_forget()
+                self.entrada_temp_valor.delete(0, 'end')
+
+        self.entrada_temp = ctk.CTkOptionMenu(
+            temp_frame, width=150, values=["Não se aplica", "Sim", "Não"], command=on_temp_change, 
+            fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5",
+            dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", dropdown_hover_color="#e0e0e0", corner_radius=4
+        )
+        self.entrada_temp.pack(side="left")
 
         def toggle_problema():
             if self.check_problema.get() == 1:
@@ -646,15 +735,16 @@ class SistemaRecebimentoApp(ctk.CTk):
             form_frame, text="Sinalizar Nota com Problema", 
             text_color=C_TEXT, fg_color="#d9534f", hover_color="#c9302c", command=toggle_problema
         )
-        self.check_problema.grid(row=5, column=0, columnspan=2, pady=(10, 0))
+        self.check_problema.grid(row=9, column=0, columnspan=2, pady=(10, 0))
 
         self.btn_registrar = ctk.CTkButton(
-            form_frame, text="Registrar Entrada (Enter)", command=self.salvar_registro_excel,
-            fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, font=("Arial", 14, "bold"), state="disabled", width=500
+            form_frame, text="✅ Registrar Entrada", command=self.salvar_registro_excel,
+            fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, font=("Arial", 16, "bold"), 
+            state="disabled", width=500, height=45, corner_radius=8
         )
-        self.btn_registrar.grid(row=6, column=0, columnspan=2, pady=(15, 30))
+        self.btn_registrar.grid(row=10, column=0, columnspan=2, pady=(20, 30))
 
-        self.log_box = ctk.CTkTextbox(container_flex, height=130, fg_color=C_BG, text_color=C_TEXT)
+        self.log_box = ctk.CTkTextbox(container_flex, height=100, fg_color=C_BG, text_color=C_TEXT)
         self.log_box.pack(fill="x", side="bottom")
         self.log_box.insert("0.0", "Sistema pronto. Aguardando bipe da nota...\n")
         self.log_box.configure(state="disabled")
@@ -719,7 +809,6 @@ class SistemaRecebimentoApp(ctk.CTk):
         def processar_pdf_em_thread():
             try:
                 import PyPDF2
-                import re
 
                 with open(caminho_pdf, "rb") as f:
                     self.pdf_b64_atual = base64.b64encode(f.read()).decode('utf-8')
@@ -830,7 +919,16 @@ class SistemaRecebimentoApp(ctk.CTk):
                 
                 self.after(0, self.preparar_salvamento, chave, nf, fornecedor, qvol, valor, data_emissao, pdf_b64)
             else:
-                self.after(0, self.perguntar_preenchimento_manual, chave, f"A API retornou erro. Status: {resp.status_code}")
+                erro_msg = f"A API retornou erro. Status: {resp.status_code}"
+                try:
+                    erro_json = resp.json()
+                    for key in ["error", "message", "msg", "detalhes"]:
+                        if key in erro_json and erro_json[key]:
+                            erro_msg = f"API ({resp.status_code}): {erro_json[key]}"
+                            break
+                except:
+                    pass
+                self.after(0, self.perguntar_preenchimento_manual, chave, erro_msg)
         except Exception:
             self.after(0, self.perguntar_preenchimento_manual, chave, f"Falha de Conexão com a Internet ou API.")
 
@@ -846,17 +944,20 @@ class SistemaRecebimentoApp(ctk.CTk):
 
     # --- SUPREMA JANELA DE CADASTRO MANUAL ---
     def abrir_popup_manual(self, chave="", nf="", fornecedor="", data_emissao="", qvol="", valor=""):
-        popup = ctk.CTkToplevel(self)
-        popup.title("Cadastro Completo da Nota")
-        popup.geometry("450x660")
-        popup.resizable(False, False)
-        popup.attributes("-topmost", True) 
-        popup.grab_set() 
+        janela_popup = ctk.CTkToplevel(self)
+        janela_popup.title("Cadastro Completo da Nota")
+        janela_popup.geometry("480x700")
+        janela_popup.resizable(False, False)
+        janela_popup.attributes("-topmost", True) 
+        janela_popup.grab_set() 
         
-        popup.update_idletasks()
-        x = self.winfo_x() + (self.winfo_width() // 2) - (450 // 2)
-        y = self.winfo_y() + (self.winfo_height() // 2) - (660 // 2)
-        popup.geometry(f"+{x}+{y}")
+        janela_popup.update_idletasks()
+        x = self.winfo_x() + (self.winfo_width() // 2) - (480 // 2)
+        y = self.winfo_y() + (self.winfo_height() // 2) - (700 // 2)
+        janela_popup.geometry(f"+{x}+{y}")
+        
+        popup = ctk.CTkScrollableFrame(janela_popup, fg_color="transparent")
+        popup.pack(fill="both", expand=True)
 
         ctk.CTkLabel(popup, text="Preenchimento Manual de Nota", font=("Arial", 16, "bold"), text_color=C_PRIMARY).pack(pady=(20, 15))
 
@@ -901,6 +1002,58 @@ class SistemaRecebimentoApp(ctk.CTk):
         entry_valor.pack(padx=50, pady=(0, 15))
         if valor: entry_valor.insert(0, valor)
 
+        ctk.CTkLabel(popup, text="Ordem(s) de Compra:").pack(anchor="w", padx=50)
+        frame_oc_popup = ctk.CTkFrame(popup, fg_color="transparent")
+        frame_oc_popup.pack(padx=50, pady=(0, 5), anchor="w")
+        
+        entry_oc = ctk.CTkEntry(frame_oc_popup, width=270, placeholder_text="Opcional")
+        entry_oc.pack(side="left")
+        
+        lista_ocs_popup = []
+        
+        def adicionar_oc_popup():
+            nova = entry_oc.get().strip()
+            if nova:
+                lista_ocs_popup.append(nova)
+                entry_oc.delete(0, 'end')
+                lbl_ocs_popup.configure(text=f"OCs: {', '.join(lista_ocs_popup)}")
+        entry_oc.bind("<Return>", lambda e: adicionar_oc_popup())
+        
+        ctk.CTkButton(frame_oc_popup, text="+", width=30, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, command=adicionar_oc_popup).pack(side="left", padx=(5, 0))
+        
+        def limpar_oc_popup():
+            lista_ocs_popup.clear()
+            lbl_ocs_popup.configure(text="OCs: Nenhuma")
+        ctk.CTkButton(frame_oc_popup, text="🗑", width=30, fg_color="#d9534f", hover_color="#c9302c", command=limpar_oc_popup).pack(side="left", padx=(5, 0))
+        
+        lbl_ocs_popup = ctk.CTkLabel(popup, text="OCs: Nenhuma", text_color=C_TEXT_MUTED, font=("Arial", 11))
+        lbl_ocs_popup.pack(padx=50, pady=(0, 5), anchor="w")
+
+        ctk.CTkLabel(popup, text="Entrega no prazo?:").pack(anchor="w", padx=50)
+        entry_prazo = ctk.CTkOptionMenu(
+            popup, width=350, values=["Antecipado", "Sim", "Não"], 
+            fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5",
+            dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", dropdown_hover_color="#e0e0e0", corner_radius=4
+        )
+        entry_prazo.pack(padx=50, pady=(0, 5))
+
+        temp_frame_popup = ctk.CTkFrame(popup, fg_color="transparent")
+        temp_frame_popup.pack(padx=50, pady=(0, 5), anchor="w")
+        ctk.CTkLabel(temp_frame_popup, text="Temperatura adequada?:").pack(side="left", padx=(0, 10))
+        
+        vcmd_temp_popup = (janela_popup.register(self.validate_temp), '%P')
+        entry_temp_valor = ctk.CTkEntry(temp_frame_popup, width=100, placeholder_text="Ex: -12", validate="key", validatecommand=vcmd_temp_popup)
+        def on_temp_change_popup(choice):
+            if choice == "Sim": entry_temp_valor.pack(side="left", padx=(10, 0))
+            else: entry_temp_valor.pack_forget(); entry_temp_valor.delete(0, 'end')
+            
+        entry_temp = ctk.CTkOptionMenu(
+            temp_frame_popup, width=150, values=["Não se aplica", "Sim", "Não"], command=on_temp_change_popup, 
+            fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5",
+            dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", dropdown_hover_color="#e0e0e0", corner_radius=4
+        )
+        entry_temp.pack(side="left")
+
         def toggle_problema_popup():
             if check_problema_popup.get() == 1:
                 dialog = ctk.CTkInputDialog(text="Qual é o problema desta nota?", title="Relatar Problema")
@@ -922,6 +1075,10 @@ class SistemaRecebimentoApp(ctk.CTk):
             emi_text = entry_emissao.get().strip()
             e_text = entry_especie.get().strip()
             v_text = entry_volumes.get().strip()
+            oc_text = ", ".join(lista_ocs_popup) if lista_ocs_popup else entry_oc.get().strip()
+            prazo_text = entry_prazo.get().strip()
+            temp_text = entry_temp.get().strip()
+            temp_valor_text = entry_temp_valor.get().strip()
             
             val_raw = entry_valor.get().replace("R$", "").strip()
             if "," in val_raw and "." in val_raw:
@@ -963,11 +1120,23 @@ class SistemaRecebimentoApp(ctk.CTk):
             self.entrada_especie.set(e_text)
             self.entrada_volumes.delete(0, 'end'); self.entrada_volumes.insert(0, v_text)
             
+            self.entrada_oc.delete(0, 'end'); self.entrada_oc.insert(0, oc_text)
+            self.entrada_prazo.set(prazo_text if prazo_text else "Antecipado")
+            
+            # Forçar disparo do evento da UI principal para exibir o temp_valor se necessário
+            self.entrada_temp.set(temp_text if temp_text else "Não se aplica")
+            if temp_text == "Sim":
+                self.entrada_temp_valor.pack(side="left", padx=(10, 0))
+                self.entrada_temp_valor.delete(0, 'end'); self.entrada_temp_valor.insert(0, temp_valor_text)
+            else:
+                self.entrada_temp_valor.pack_forget()
+                self.entrada_temp_valor.delete(0, 'end')
+            
             if check_problema_popup.get() == 1: self.check_problema.select()
             else: self.check_problema.deselect()
                 
             self.salvar_registro_excel()
-            popup.destroy()
+            janela_popup.destroy()
 
         entry_chave_popup.bind("<Return>", lambda e: entry_fornecedor.focus())
         entry_fornecedor.bind("<Return>", lambda e: entry_nf.focus())
@@ -988,11 +1157,15 @@ class SistemaRecebimentoApp(ctk.CTk):
             self.entrada_chave.configure(state="normal")
             self.entrada_chave.delete(0, 'end')
             self.entrada_chave.focus()
-            popup.destroy()
+            janela_popup.destroy()
 
-        popup.protocol("WM_DELETE_WINDOW", ao_fechar_popup)
+        janela_popup.protocol("WM_DELETE_WINDOW", ao_fechar_popup)
 
-        ctk.CTkButton(popup, text="Salvar e Registrar", command=confirmar_manual, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, width=200).pack()
+        ctk.CTkButton(
+            popup, text="✅ Salvar e Registrar", command=confirmar_manual, 
+            fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, width=250, height=45, 
+            font=("Arial", 15, "bold"), corner_radius=8
+        ).pack(pady=(10, 20))
         if not chave: entry_chave_popup.focus()
         else: entry_volumes.focus()
 
@@ -1017,6 +1190,20 @@ class SistemaRecebimentoApp(ctk.CTk):
         if not self.chave_atual: return
         especie = self.entrada_especie.get().strip()
         volumes = self.entrada_volumes.get().strip()
+        
+        if hasattr(self, 'lista_ocs_atual') and self.lista_ocs_atual:
+            oc = ", ".join(self.lista_ocs_atual)
+        else:
+            oc = self.entrada_oc.get().strip()
+            
+        prazo = self.entrada_prazo.get().strip()
+        
+        temp_val = self.entrada_temp.get().strip()
+        if temp_val == "Sim":
+            v = self.entrada_temp_valor.get().strip()
+            temp = f"{temp_val} ({v})" if v else temp_val
+        else:
+            temp = temp_val
 
         if not especie or especie == "Selecione..." or especie == "" or not volumes:
             messagebox.showwarning("Aviso", "Preencha a Espécie e Volumes corretamente antes de salvar.")
@@ -1050,12 +1237,12 @@ class SistemaRecebimentoApp(ctk.CTk):
             wb = openpyxl.load_workbook(NOME_ARQUIVO)
             if aba_atual not in wb.sheetnames:
                 ws = wb.create_sheet(title=aba_atual)
-                ws.append(["DATA REC.", "COLABORADOR", "FORNECEDOR", "NOTA FISCAL", "DATA EMISSÃO", "CHAVE DE ACESSO", "ESPECIE", "QTD VOL.", "VALOR TOTAL", "HORÁRIO REC.", "NF PROBLEMA", "LINK PDF"])
+                ws.append(["DATA REC.", "COLABORADOR", "FORNECEDOR", "NOTA FISCAL", "DATA EMISSÃO", "CHAVE DE ACESSO", "ESPECIE", "QTD VOL.", "VALOR TOTAL", "HORÁRIO REC.", "NF PROBLEMA", "LINK PDF", "ORDEM DE COMPRA", "ENTREGA NO PRAZO", "TEMPERATURA"])
             else:
                 ws = wb[aba_atual]
             
             status_problema = self.texto_problema if self.check_problema.get() == 1 or self.texto_problema else ""
-            nova_linha = [data_atual, self.nome_colaborador, self.fornecedor_atual, self.nf_atual, self.data_emissao_atual, self.chave_atual, especie, volumes, self.valor_atual, hora_atual, status_problema, caminho_hiperlink]
+            nova_linha = [data_atual, self.nome_colaborador, self.fornecedor_atual, self.nf_atual, self.data_emissao_atual, self.chave_atual, especie, volumes, self.valor_atual, hora_atual, status_problema, caminho_hiperlink, oc, prazo, temp]
             ws.append(nova_linha)
             
             salvo = False
@@ -1078,6 +1265,10 @@ class SistemaRecebimentoApp(ctk.CTk):
             self.chave_atual = None; self.nf_atual = None; self.fornecedor_atual = None; self.pdf_b64_atual = None; self.data_emissao_atual = ""; self.texto_problema = ""; self.valor_atual = ""
             self.entrada_chave.configure(state="normal")
             self.entrada_chave.delete(0, 'end'); self.entrada_volumes.delete(0, 'end'); self.entrada_especie.set("")
+            self.entrada_oc.delete(0, 'end'); self.entrada_prazo.set("Antecipado"); self.entrada_temp.set("Não se aplica")
+            self.entrada_temp_valor.delete(0, 'end'); self.entrada_temp_valor.pack_forget()
+            if hasattr(self, 'lista_ocs_atual'): self.lista_ocs_atual.clear()
+            if hasattr(self, 'lbl_ocs_auto'): self.lbl_ocs_auto.configure(text="OCs: Nenhuma")
             self.check_problema.deselect() 
             self.btn_registrar.configure(state="disabled")
             self.entrada_chave.focus()
@@ -1159,9 +1350,12 @@ class SistemaRecebimentoApp(ctk.CTk):
             ctk.CTkLabel(self.resultados_frame, text="A planilha ainda não foi criada.", text_color="#d9534f", font=("Arial", 14)).pack(pady=20)
             return
 
+        self.resultados_busca = []
+        self.indice_resultado = 0
+        self.resultados_por_pagina = 15
+
         try:
             wb = openpyxl.load_workbook(NOME_ARQUIVO, data_only=True, read_only=True)
-            encontrado = False
             for sheet_name in reversed(wb.sheetnames):
                 ws = wb[sheet_name]
                 todas_linhas = list(ws.iter_rows(min_row=2, values_only=True))
@@ -1174,19 +1368,44 @@ class SistemaRecebimentoApp(ctk.CTk):
                     elif modo == "Chave de Acesso" and len(row) > 5 and row[5]: dado_alvo = str(row[5])
                     
                     if termo in dado_alvo.lower():
-                        encontrado = True
-                        self.criar_cartao_resultado(row, sheet_name)
+                        self.resultados_busca.append((row, sheet_name))
                         
-            if not encontrado: ctk.CTkLabel(self.resultados_frame, text=f"Nenhum registro encontrado para: '{termo}'", text_color=C_TEXT_MUTED, font=("Arial", 14)).pack(pady=20)
             wb.close()
+            
+            if not self.resultados_busca:
+                ctk.CTkLabel(self.resultados_frame, text=f"Nenhum registro encontrado para: '{termo}'", text_color=C_TEXT_MUTED, font=("Arial", 14)).pack(pady=20)
+            else:
+                self.exibir_resultados_pagina()
+                
         except Exception as e:
             ctk.CTkLabel(self.resultados_frame, text=f"Erro ao ler a planilha: {e}", text_color="#d9534f").pack(pady=20)
+
+    def exibir_resultados_pagina(self):
+        if hasattr(self, 'btn_carregar_mais') and self.btn_carregar_mais.winfo_exists():
+            self.btn_carregar_mais.destroy()
+            
+        fim = self.indice_resultado + self.resultados_por_pagina
+        fatia = self.resultados_busca[self.indice_resultado:fim]
+        
+        for row, sheet_name in fatia:
+            self.criar_cartao_resultado(row, sheet_name)
+            
+        self.indice_resultado = fim
+        
+        if self.indice_resultado < len(self.resultados_busca):
+            self.btn_carregar_mais = ctk.CTkButton(
+                self.resultados_frame, text=f"Carregar Mais ({len(self.resultados_busca) - self.indice_resultado} restantes)", 
+                command=self.exibir_resultados_pagina, 
+                fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, width=200
+            )
+            self.btn_carregar_mais.pack(pady=20)
 
     def criar_cartao_resultado(self, row, sheet_name):
         data_rec = row[0] if len(row) > 0 else ""; colab = row[1] if len(row) > 1 else ""; forn = row[2] if len(row) > 2 else ""
         nf = row[3] if len(row) > 3 else ""; data_emi = row[4] if len(row) > 4 else ""; chave = row[5] if len(row) > 5 else ""
         esp = row[6] if len(row) > 6 else ""; vol = row[7] if len(row) > 7 else ""; valor = row[8] if len(row) > 8 else ""
         hora = row[9] if len(row) > 9 else ""; prob = row[10] if len(row) > 10 else ""; link = row[11] if len(row) > 11 else ""
+        oc = row[12] if len(row) > 12 else ""; prazo = row[13] if len(row) > 13 else ""; temp = row[14] if len(row) > 14 else ""
 
         cartao = ctk.CTkFrame(self.resultados_frame, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0")
         cartao.pack(fill="x", padx=10, pady=10)
@@ -1215,6 +1434,10 @@ class SistemaRecebimentoApp(ctk.CTk):
         col_dir.pack(side="right", fill="both", expand=True)
         ctk.CTkLabel(col_dir, text=f"👤 Recebido por: {colab}", font=("Arial", 12), text_color=C_TEXT).pack(anchor="e")
         ctk.CTkLabel(col_dir, text=f"📅 {data_rec} às {hora}", font=("Arial", 12), text_color=C_TEXT_MUTED).pack(anchor="e")
+        
+        if oc: ctk.CTkLabel(col_dir, text=f"OC: {oc}", font=("Arial", 11), text_color="#2980b9").pack(anchor="e", pady=(4,0))
+        if prazo: ctk.CTkLabel(col_dir, text=f"No prazo: {prazo}", font=("Arial", 11), text_color=C_TEXT_MUTED).pack(anchor="e")
+        if temp: ctk.CTkLabel(col_dir, text=f"Temp: {temp}", font=("Arial", 11), text_color=C_TEXT_MUTED).pack(anchor="e")
         
         if prob and str(prob).strip().upper() != "NENHUM" and str(prob).strip() != "":
             prob_frame = ctk.CTkFrame(cartao, fg_color="#fff3cd", corner_radius=5)
@@ -1254,8 +1477,12 @@ class SistemaRecebimentoApp(ctk.CTk):
                     
             messagebox.showwarning("Aviso", "O PDF físico desta nota não foi gerado ou foi removido.", parent=self)
 
+        def editar_este():
+            self.editar_nota(row, sheet_name)
+
         ctk.CTkButton(footer, text="📄 Abrir PDF", command=abrir_este_pdf, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, width=120, height=28).pack(side="right")
         ctk.CTkButton(footer, text="🗑️ Excluir", command=deletar_este, fg_color="#d9534f", hover_color="#c9302c", width=100, height=28).pack(side="right", padx=(0, 10))
+        ctk.CTkButton(footer, text="✏️ Editar", command=editar_este, fg_color="#f39c12", hover_color="#d68910", width=100, height=28).pack(side="right", padx=(0, 10))
 
     def excluir_por_chave(self, chave_alvo):
         if not os.path.exists(NOME_ARQUIVO): return
@@ -1278,6 +1505,168 @@ class SistemaRecebimentoApp(ctk.CTk):
             else: messagebox.showwarning("Erro", "O registro não pôde ser localizado fisicamente no arquivo.")
         except PermissionError:
             messagebox.showerror("Erro", "A planilha está aberta no Excel. Feche-a antes de continuar.")
+
+    def editar_nota(self, row, sheet_name):
+        janela_popup = ctk.CTkToplevel(self)
+        janela_popup.title("Editar Nota Fiscal")
+        janela_popup.geometry("480x700")
+        janela_popup.resizable(False, False)
+        janela_popup.attributes("-topmost", True)
+        janela_popup.grab_set()
+        
+        janela_popup.update_idletasks()
+        x = self.winfo_x() + (self.winfo_width() // 2) - (480 // 2)
+        y = self.winfo_y() + (self.winfo_height() // 2) - (700 // 2)
+        janela_popup.geometry(f"+{x}+{y}")
+        
+        popup = ctk.CTkScrollableFrame(janela_popup, fg_color="transparent")
+        popup.pack(fill="both", expand=True)
+
+        ctk.CTkLabel(popup, text="Edição de Nota", font=("Arial", 16, "bold"), text_color=C_PRIMARY).pack(pady=(20, 15))
+
+        # Helper para extrair valores
+        def get_val(idx): return str(row[idx]) if len(row) > idx and row[idx] is not None else ""
+
+        ctk.CTkLabel(popup, text="Fornecedor:").pack(anchor="w", padx=50)
+        entry_fornecedor = ctk.CTkEntry(popup, width=350); entry_fornecedor.pack(padx=50, pady=(0, 5))
+        entry_fornecedor.insert(0, get_val(2))
+
+        ctk.CTkLabel(popup, text="Nota Fiscal:").pack(anchor="w", padx=50)
+        entry_nf = ctk.CTkEntry(popup, width=350); entry_nf.pack(padx=50, pady=(0, 5))
+        entry_nf.insert(0, get_val(3))
+
+        ctk.CTkLabel(popup, text="Data Emissão:").pack(anchor="w", padx=50)
+        entry_emissao = ctk.CTkEntry(popup, width=350); entry_emissao.pack(padx=50, pady=(0, 5))
+        entry_emissao.insert(0, get_val(4))
+
+        ctk.CTkLabel(popup, text="Espécie:").pack(anchor="w", padx=50)
+        entry_especie = ctk.CTkOptionMenu(
+            popup, width=350, values=self.especies_padrao, 
+            fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5",
+            dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", dropdown_hover_color="#e0e0e0", corner_radius=4
+        )
+        entry_especie.pack(padx=50, pady=(0, 5))
+        val_esp = get_val(6)
+        if val_esp in self.especies_padrao: entry_especie.set(val_esp)
+
+        ctk.CTkLabel(popup, text="Qtd. Volumes:").pack(anchor="w", padx=50)
+        entry_volumes = ctk.CTkEntry(popup, width=350); entry_volumes.pack(padx=50, pady=(0, 5))
+        entry_volumes.insert(0, get_val(7))
+
+        ctk.CTkLabel(popup, text="Valor Total:").pack(anchor="w", padx=50)
+        entry_valor = ctk.CTkEntry(popup, width=350); entry_valor.pack(padx=50, pady=(0, 15))
+        entry_valor.insert(0, get_val(8))
+        
+        ctk.CTkLabel(popup, text="Ordem(s) de Compra:").pack(anchor="w", padx=50)
+        frame_oc_popup = ctk.CTkFrame(popup, fg_color="transparent")
+        frame_oc_popup.pack(padx=50, pady=(0, 5), anchor="w")
+        
+        entry_oc = ctk.CTkEntry(frame_oc_popup, width=270)
+        entry_oc.pack(side="left")
+        
+        val_oc = get_val(12)
+        lista_ocs_popup = [x.strip() for x in val_oc.split(",")] if val_oc and val_oc != "S/N" else []
+        
+        def adicionar_oc_popup():
+            nova = entry_oc.get().strip()
+            if nova:
+                lista_ocs_popup.append(nova)
+                entry_oc.delete(0, 'end')
+                lbl_ocs_popup.configure(text=f"OCs: {', '.join(lista_ocs_popup)}")
+        entry_oc.bind("<Return>", lambda e: adicionar_oc_popup())
+        
+        ctk.CTkButton(frame_oc_popup, text="+", width=30, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER, command=adicionar_oc_popup).pack(side="left", padx=(5, 0))
+        
+        def limpar_oc_popup():
+            lista_ocs_popup.clear()
+            lbl_ocs_popup.configure(text="OCs: Nenhuma")
+        ctk.CTkButton(frame_oc_popup, text="🗑", width=30, fg_color="#d9534f", hover_color="#c9302c", command=limpar_oc_popup).pack(side="left", padx=(5, 0))
+        
+        lbl_text = f"OCs: {', '.join(lista_ocs_popup)}" if lista_ocs_popup else "OCs: Nenhuma"
+        lbl_ocs_popup = ctk.CTkLabel(popup, text=lbl_text, text_color=C_TEXT_MUTED, font=("Arial", 11))
+        lbl_ocs_popup.pack(padx=50, pady=(0, 5), anchor="w")
+
+        ctk.CTkLabel(popup, text="Entrega no prazo?:").pack(anchor="w", padx=50)
+        entry_prazo = ctk.CTkOptionMenu(
+            popup, width=350, values=["Antecipado", "Sim", "Não"], 
+            fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5",
+            dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", dropdown_hover_color="#e0e0e0", corner_radius=4
+        )
+        entry_prazo.pack(padx=50, pady=(0, 5))
+        val_prazo = get_val(13)
+        if val_prazo in ["Antecipado", "Sim", "Não"]: entry_prazo.set(val_prazo)
+        
+        temp_frame_popup = ctk.CTkFrame(popup, fg_color="transparent")
+        temp_frame_popup.pack(padx=50, pady=(0, 15), anchor="w")
+        ctk.CTkLabel(temp_frame_popup, text="Temperatura adequada?:").pack(side="left", padx=(0, 10))
+        
+        vcmd_temp_edit = (janela_popup.register(self.validate_temp), '%P')
+        entry_temp_valor = ctk.CTkEntry(temp_frame_popup, width=100, validate="key", validatecommand=vcmd_temp_edit)
+        def on_temp_change_popup(choice):
+            if choice == "Sim": entry_temp_valor.pack(side="left", padx=(10, 0))
+            else: entry_temp_valor.pack_forget()
+            
+        entry_temp = ctk.CTkOptionMenu(
+            temp_frame_popup, width=150, values=["Não se aplica", "Sim", "Não"], command=on_temp_change_popup, 
+            fg_color="#F9F9FA", text_color="#333333", button_color="#F9F9FA", button_hover_color="#E5E5E5",
+            dropdown_fg_color="#FFFFFF", dropdown_text_color="#333333", dropdown_hover_color="#e0e0e0", corner_radius=4
+        )
+        entry_temp.pack(side="left")
+        
+        val_temp = get_val(14)
+        if ("Sim" in val_temp) or ("Não" in val_temp and "se aplica" not in val_temp):
+            if "Sim" in val_temp: 
+                entry_temp.set("Sim")
+                entry_temp_valor.pack(side="left", padx=(10, 0))
+                m = re.search(r'\((.*?)\)', val_temp)
+                if m: entry_temp_valor.insert(0, m.group(1))
+            else: 
+                entry_temp.set("Não")
+        elif "Não se aplica" in val_temp:
+            entry_temp.set("Não se aplica")
+
+        def salvar_edicao():
+            try:
+                wb = openpyxl.load_workbook(NOME_ARQUIVO)
+                ws = wb[sheet_name]
+                chave_alvo = get_val(5)
+                
+                encontrou = False
+                for row_idx in range(ws.max_row, 1, -1):
+                    if str(ws.cell(row=row_idx, column=6).value).strip() == chave_alvo.strip():
+                        ws.cell(row=row_idx, column=3).value = entry_fornecedor.get().strip().upper()
+                        ws.cell(row=row_idx, column=4).value = entry_nf.get().strip()
+                        ws.cell(row=row_idx, column=5).value = entry_emissao.get().strip()
+                        ws.cell(row=row_idx, column=7).value = entry_especie.get().strip()
+                        ws.cell(row=row_idx, column=8).value = entry_volumes.get().strip()
+                        ws.cell(row=row_idx, column=9).value = entry_valor.get().strip()
+                        oc_val_final = ", ".join(lista_ocs_popup) if lista_ocs_popup else entry_oc.get().strip()
+                        ws.cell(row=row_idx, column=13).value = oc_val_final
+                        ws.cell(row=row_idx, column=14).value = entry_prazo.get().strip()
+                        
+                        t_val = entry_temp.get()
+                        if t_val in ["Sim", "Não"]:
+                            tv = entry_temp_valor.get().strip()
+                            ws.cell(row=row_idx, column=15).value = f"{t_val} ({tv})" if tv else t_val
+                        else:
+                            ws.cell(row=row_idx, column=15).value = t_val
+                            
+                        encontrou = True
+                        break
+                
+                if encontrou:
+                    wb.save(NOME_ARQUIVO)
+                    wb.close()
+                    messagebox.showinfo("Sucesso", "Nota atualizada com sucesso!", parent=janela_popup)
+                    janela_popup.destroy()
+                    self.realizar_consulta()
+                else:
+                    wb.close()
+                    messagebox.showwarning("Erro", "Não foi possível encontrar a linha desta nota na planilha.", parent=janela_popup)
+            except Exception as e:
+                messagebox.showerror("Erro", f"Falha ao salvar edição:\n{e}", parent=janela_popup)
+
+        ctk.CTkButton(popup, text="💾 Salvar Alterações", command=salvar_edicao, fg_color="#27ae60", hover_color="#219653", width=200).pack(pady=(10, 0))
 
     # =========================================================================
     # ABA 3: RELATÓRIOS
@@ -1325,18 +1714,18 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.lbl_tipo_grafico.grid(row=2, column=1, padx=10, pady=5, sticky="w")
         self.lbl_tipo_grafico.grid_remove()
         
-        self.rel_opcoes_grafico = ["Fornecedores (Qtd Notas)", "Usuários (Qtd Notas)", "Valores por Mês (R$)"]
+        self.rel_opcoes_grafico = ["Fornecedores (Qtd Notas)", "Usuários (Qtd Notas)", "Valores por Mês (R$)", "Taxa de Atrasos (Ranking)"]
         self.rel_cb_grafico = ctk.CTkOptionMenu(filtros_frame, values=self.rel_opcoes_grafico, fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c")
         self.rel_cb_grafico.grid(row=3, column=1, padx=10, pady=5, sticky="ew")
         self.rel_cb_grafico.grid_remove()
         
         ctk.CTkButton(filtros_frame, text="Gerar Relatório", command=self.gerar_relatorio, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER).grid(row=3, column=2, padx=10, pady=5, sticky="ew")
         
-        self.rel_resultado_frame = ctk.CTkFrame(self.rel_filtro_view, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0")
-        self.rel_resultado_frame.pack(fill="x", pady=10)
+        self.rel_resultado_frame = ctk.CTkScrollableFrame(self.rel_filtro_view, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0")
+        self.rel_resultado_frame.pack(fill="both", expand=True, pady=10)
         
-        self.rel_lbl_resumo = ctk.CTkLabel(self.rel_resultado_frame, text="Selecione os filtros e clique em Gerar Relatório.", text_color=C_TEXT_MUTED, font=("Arial", 14))
-        self.rel_lbl_resumo.pack(pady=15)
+        self.rel_lbl_resumo = ctk.CTkLabel(self.rel_resultado_frame, text="Selecione os filtros e clique em Gerar Relatório.", text_color=C_TEXT_MUTED, font=("Arial", 14), justify="left")
+        self.rel_lbl_resumo.pack(pady=15, padx=10, anchor="w")
         
         self.btn_exportar_txt = ctk.CTkButton(self.rel_filtro_view, text="💾 Exportar para Excel", command=self.exportar_excel, fg_color="#27ae60", hover_color="#219653")
         self.btn_exportar_txt.pack(pady=10)
@@ -1351,11 +1740,11 @@ class SistemaRecebimentoApp(ctk.CTk):
         ctk.CTkButton(top_bar, text="⬅ Voltar aos Filtros", width=120, command=self.voltar_para_filtros, fg_color=C_TEXT_MUTED, hover_color="#555555").pack(side="left")
         ctk.CTkButton(top_bar, text="💾 Exportar para Excel", width=150, command=self.exportar_excel, fg_color="#27ae60", hover_color="#219653").pack(side="right")
         
-        self.rel_chart_resumo_frame = ctk.CTkFrame(self.rel_chart_view, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0")
+        self.rel_chart_resumo_frame = ctk.CTkScrollableFrame(self.rel_chart_view, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0", height=100)
         self.rel_chart_resumo_frame.pack(fill="x", pady=10, padx=10)
         
-        self.rel_chart_lbl_resumo = ctk.CTkLabel(self.rel_chart_resumo_frame, text="", text_color=C_TEXT, font=("Arial", 16, "bold"))
-        self.rel_chart_lbl_resumo.pack(pady=10)
+        self.rel_chart_lbl_resumo = ctk.CTkLabel(self.rel_chart_resumo_frame, text="", text_color=C_TEXT, font=("Arial", 14), justify="left")
+        self.rel_chart_lbl_resumo.pack(pady=10, padx=10, anchor="w")
         
         self.rel_grafico_frame = ctk.CTkFrame(self.rel_chart_view, fg_color="transparent")
         self.rel_grafico_frame.pack(fill="both", expand=True, padx=10, pady=(0,10))
@@ -1399,6 +1788,7 @@ class SistemaRecebimentoApp(ctk.CTk):
         dados_fornecedores = {}
         dados_usuarios = {}
         dados_meses = {}
+        dados_atrasos = {}
         
         try:
             wb = openpyxl.load_workbook(NOME_ARQUIVO, data_only=True, read_only=True)
@@ -1411,6 +1801,9 @@ class SistemaRecebimentoApp(ctk.CTk):
                     colab = str(row[1]) if row[1] else ""
                     forn = str(row[2]) if row[2] else "Desconhecido"
                     valor_str = str(row[8]) if row[8] else "0"
+                    
+                    oc = str(row[12]) if len(row) > 12 and row[12] else "S/N"
+                    prazo = str(row[13]) if len(row) > 13 and row[13] else ""
                     
                     if not data_str: continue
                     
@@ -1438,28 +1831,50 @@ class SistemaRecebimentoApp(ctk.CTk):
                             mes_ano = f"{dt_row.month:02d}/{dt_row.year}"
                             dados_meses[mes_ano] = dados_meses.get(mes_ano, 0.0) + v
                             
+                            if prazo == "Não":
+                                if forn not in dados_atrasos: dados_atrasos[forn] = []
+                                dados_atrasos[forn].append(oc)
+                            
                             self.dados_brutos_relatorio.append(row)
             wb.close()
             
             resumo_texto = f"Período: {dt_ini.strftime('%d/%m/%Y')} a {dt_fim.strftime('%d/%m/%Y')} | Colaborador: {colab_alvo}\n"
-            resumo_texto += f"Total de Notas: {total_notas} | Valor Total: R$ {valor_total:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+            resumo_texto += f"Total de Notas: {total_notas} | Valor Total: R$ {valor_total:,.2f}\n".replace(",", "X").replace(".", ",").replace("X", ".")
+            
+            if self.rel_cb_grafico.get() == "Taxa de Atrasos (Ranking)" or self.rel_gerar_grafico.get() == "Não":
+                if dados_atrasos:
+                    resumo_texto += "\n--- RANKING DE FORNECEDORES COM ATRASO ---\n"
+                    # Ordenar decrescente pela quantidade de atrasos
+                    forn_atrasos_ordenados = sorted(dados_atrasos.items(), key=lambda x: len(x[1]), reverse=True)
+                    for f, ocs in forn_atrasos_ordenados:
+                        resumo_texto += f"Fornecedor: {f} - {len(ocs)} atraso(s) (OCs: {', '.join(ocs)})\n"
+                else:
+                    resumo_texto += "\n--- RANKING DE FORNECEDORES COM ATRASO ---\nNenhum atraso registrado no período.\n"
+
             self.resumo_texto_excel = resumo_texto
             
             if self.canvas_grafico:
                 self.canvas_grafico.get_tk_widget().destroy()
                 self.canvas_grafico = None
+            if self.fig_grafico:
+                plt.close(self.fig_grafico)
+                self.fig_grafico = None
                 
             if self.rel_gerar_grafico.get() == "Não":
                 tipo_graf = "Nenhum"
             else:
                 tipo_graf = self.rel_cb_grafico.get()
             
-            if tipo_graf == "Nenhum" or total_notas == 0:
-                self.rel_lbl_resumo.configure(text=resumo_texto, text_color=C_TEXT, font=("Arial", 16, "bold"))
+            if tipo_graf == "Nenhum" or tipo_graf == "Taxa de Atrasos (Ranking)" or total_notas == 0:
+                self.rel_lbl_resumo.configure(text=resumo_texto, text_color=C_TEXT, font=("Courier New", 12))
                 if total_notas > 0:
                     self.btn_exportar_txt.pack(pady=10)
                 else:
                     self.btn_exportar_txt.pack_forget()
+                    
+                if tipo_graf == "Taxa de Atrasos (Ranking)":
+                    self.rel_chart_view.pack_forget()
+                    self.rel_filtro_view.pack(expand=True, fill="both", padx=20, pady=20)
             else:
                 self.rel_filtro_view.pack_forget()
                 self.rel_chart_view.pack(expand=True, fill="both", padx=20, pady=20)
@@ -1482,11 +1897,12 @@ class SistemaRecebimentoApp(ctk.CTk):
                 elif tipo_graf == "Valores por Mês (R$)":
                     meses_ordenados = sorted(dados_meses.keys(), key=lambda m: datetime.strptime(m, "%m/%Y"))
                     valores = [dados_meses[m] for m in meses_ordenados]
-                    ax.plot(meses_ordenados, valores, marker='o', color="#e67e22", linestyle='-', linewidth=2)
+                    ax.bar(meses_ordenados, valores, color="#e67e22")
                     ax.set_title("Valor Total Recebido por Mês")
                     ax.tick_params(axis='x', rotation=45, labelsize=9)
                     
                 plt.tight_layout()
+                fig.subplots_adjust(left=0.15)
                 self.fig_grafico = fig
                 self.canvas_grafico = FigureCanvasTkAgg(fig, master=self.rel_grafico_frame)
                 self.canvas_grafico.draw()
@@ -1533,7 +1949,7 @@ class SistemaRecebimentoApp(ctk.CTk):
                 ws_resumo.add_image(img_excel, "A5")
                 
             ws_brutos = wb.create_sheet("Dados Filtrados")
-            cabecalho = ["DATA REC.", "COLABORADOR", "FORNECEDOR", "NOTA FISCAL", "DATA EMISSÃO", "CHAVE DE ACESSO", "ESPECIE", "QTD VOL.", "VALOR TOTAL", "HORÁRIO REC.", "NF PROBLEMA", "LINK PDF"]
+            cabecalho = ["DATA REC.", "COLABORADOR", "FORNECEDOR", "NOTA FISCAL", "DATA EMISSÃO", "CHAVE DE ACESSO", "ESPECIE", "QTD VOL.", "VALOR TOTAL", "HORÁRIO REC.", "NF PROBLEMA", "LINK PDF", "ORDEM DE COMPRA", "ENTREGA NO PRAZO", "TEMPERATURA"]
             ws_brutos.append(cabecalho)
             for row in self.dados_brutos_relatorio:
                 ws_brutos.append(row)

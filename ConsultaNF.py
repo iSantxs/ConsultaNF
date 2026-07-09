@@ -36,8 +36,7 @@ NOME_ARQUIVO = 'Recebimento_Diario.xlsx'
 PASTA_PDFS = 'PDFs_Recebimento'
 ARQUIVO_CONFIG = "config_sistema.json"
 
-MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", 
-         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
+MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
 
 def resource_path(relative_path):
     try:

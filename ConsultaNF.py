@@ -32,9 +32,10 @@ C_TEXT_MUTED = "#777777"
 C_WATERMARK = "#c8d1cc" 
 
 # --- CONFIGURAÇÕES DE ARQUIVOS GLOBAIS ---
-NOME_ARQUIVO = 'Recebimento_Diario.xlsx'
-PASTA_PDFS = 'PDFs_Recebimento'
-ARQUIVO_CONFIG = "config_sistema.json"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+NOME_ARQUIVO = os.path.join(BASE_DIR, 'Recebimento_Diario.xlsx')
+PASTA_PDFS = os.path.join(BASE_DIR, 'PDFs_Recebimento')
+ARQUIVO_CONFIG = os.path.join(BASE_DIR, "config_sistema.json")
 
 MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
 
@@ -49,10 +50,11 @@ def obter_aba_mes_atual():
     agora = datetime.now()
     return f"{MESES[agora.month - 1]}-{agora.year}"
 
-def ajustar_colunas_excel(caminho):
+def ajustar_colunas_excel(caminho, aba_especifica=None):
     try:
         wb = openpyxl.load_workbook(caminho)
-        for sheet in wb.sheetnames:
+        abas = [aba_especifica] if aba_especifica and aba_especifica in wb.sheetnames else wb.sheetnames
+        for sheet in abas:
             ws = wb[sheet]
             for col in ws.columns:
                 max_length = 0
@@ -66,7 +68,9 @@ def ajustar_colunas_excel(caminho):
                 ws.column_dimensions[column].width = (max_length + 3)
         wb.save(caminho)
         wb.close()
-    except:
+    except PermissionError:
+        pass
+    except Exception:
         pass
 
 # =========================================================================
@@ -160,7 +164,6 @@ class LoginColaborador(ctk.CTk):
         pop.title("Gerenciar Usuários")
         pop.geometry("350x450")
         pop.resizable(False, False)
-        pop.attributes("-topmost", True)
         pop.grab_set()
         pop.update_idletasks()
         
@@ -263,10 +266,32 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.pdf_b64_atual = None 
         self.texto_problema = "" 
         
+        self.is_processing = False
+        self.config_sistema = {}
+        self.chaves_registradas = set()
 
         self.verificar_banco_dados() 
+        self.carregar_config_e_chaves()
         self.preparar_ambiente()
         self.criar_interface()
+
+    def carregar_config_e_chaves(self):
+        if os.path.exists(ARQUIVO_CONFIG):
+            try:
+                with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
+                    self.config_sistema = json.load(f)
+            except: pass
+            
+        if os.path.exists(NOME_ARQUIVO):
+            try:
+                wb = openpyxl.load_workbook(NOME_ARQUIVO, data_only=True, read_only=True)
+                for sheet_name in wb.sheetnames:
+                    ws = wb[sheet_name]
+                    for row in ws.iter_rows(min_row=2, values_only=True):
+                        if len(row) > 5 and row[5]:
+                            self.chaves_registradas.add(str(row[5]).strip())
+                wb.close()
+            except: pass
 
     def verificar_banco_dados(self):
         global NOME_ARQUIVO
@@ -291,14 +316,14 @@ class SistemaRecebimentoApp(ctk.CTk):
         )
 
         if resposta is None: 
-            exit()
+            self.destroy(); sys.exit(0)
         elif resposta is True: 
             caminho_escolhido = filedialog.askopenfilename(title="Selecione a Planilha", filetypes=[("Excel files", "*.xlsx")])
-            if not caminho_escolhido: exit()
+            if not caminho_escolhido: self.destroy(); sys.exit(0)
             NOME_ARQUIVO = caminho_escolhido
         else: 
             caminho_salvar = filedialog.asksaveasfilename(title="Onde deseja salvar a nova planilha?", defaultextension=".xlsx", initialfile="Recebimento_Diario.xlsx", filetypes=[("Excel files", "*.xlsx")])
-            if not caminho_salvar: exit()
+            if not caminho_salvar: self.destroy(); sys.exit(0)
             NOME_ARQUIVO = caminho_salvar
 
         dados = {}
@@ -365,7 +390,7 @@ class SistemaRecebimentoApp(ctk.CTk):
                 ajustar_colunas_excel(NOME_ARQUIVO)
             except PermissionError:
                 messagebox.showerror("Erro Fatal", f"Feche a planilha '{NOME_ARQUIVO}' antes de abrir o sistema!")
-                exit()
+                self.destroy(); sys.exit(0)
         else:
             try:
                 wb = openpyxl.load_workbook(NOME_ARQUIVO)
@@ -400,19 +425,7 @@ class SistemaRecebimentoApp(ctk.CTk):
                 except: pass
 
     def verificar_duplicidade(self, chave_bipada):
-        if not os.path.exists(NOME_ARQUIVO): return False
-        try:
-            wb = openpyxl.load_workbook(NOME_ARQUIVO, data_only=True, read_only=True)
-            for sheet_name in wb.sheetnames:
-                ws = wb[sheet_name]
-                for row in ws.iter_rows(min_row=2, values_only=True):
-                    if len(row) > 5 and row[5] and str(row[5]).strip() == chave_bipada:
-                        wb.close()
-                        return True
-            wb.close()
-            return False
-        except:
-            return False
+        return str(chave_bipada).strip() in self.chaves_registradas
 
     def criar_interface(self):
         self.sidebar_frame = ctk.CTkFrame(self, width=220, corner_radius=0, fg_color=C_SURFACE)
@@ -424,7 +437,7 @@ class SistemaRecebimentoApp(ctk.CTk):
                 raw_img = Image.open(caminho_logo)
             else:
                 url_logo = "https://www.unimedvr.com.br/litoral/img/logo-nova.png" 
-                resposta = requests.get(url_logo, timeout=5)
+                resposta = requests.get(url_logo, timeout=2)
                 resposta.raise_for_status() 
                 import io
                 raw_img = Image.open(io.BytesIO(resposta.content))
@@ -487,7 +500,6 @@ class SistemaRecebimentoApp(ctk.CTk):
         pop.title("Ajustes do Sistema")
         pop.geometry("500x550")
         pop.resizable(False, False)
-        pop.attributes("-topmost", True)
         pop.transient(self)
         
         # Centralizar
@@ -620,6 +632,11 @@ class SistemaRecebimentoApp(ctk.CTk):
             return True
         return False
 
+    def validate_oc(self, new_value):
+        if new_value == "":
+            return True
+        return new_value.isdigit()
+
     # =========================================================================
     # ABA 1: CADASTRO E BOTÕES DE IMPORTAÇÃO
     # =========================================================================
@@ -666,7 +683,8 @@ class SistemaRecebimentoApp(ctk.CTk):
         self.frame_oc = ctk.CTkFrame(form_frame, fg_color="transparent")
         self.frame_oc.grid(row=6, column=0, sticky="w", pady=(0, 15))
         
-        self.entrada_oc = ctk.CTkEntry(self.frame_oc, width=120, placeholder_text="Opcional")
+        vcmd_oc = (self.register(self.validate_oc), '%P')
+        self.entrada_oc = ctk.CTkEntry(self.frame_oc, width=120, placeholder_text="Opcional", validate="key", validatecommand=vcmd_oc)
         self.entrada_oc.pack(side="left")
         
         def adicionar_oc_auto():
@@ -790,7 +808,8 @@ class SistemaRecebimentoApp(ctk.CTk):
                         resp = requests.post('https://consultadanfe.com/api/v1/danfe', files={'xml': f}, timeout=15)
                     if resp.status_code == 200:
                         self.pdf_b64_atual = resp.json().get('pdf_base64')
-                except: pass 
+                except: pass
+                finally: self.is_processing = False
             threading.Thread(target=converter_xml_em_pdf).start()
             
             self.adicionar_log("XML lido com sucesso. Confirme os dados.")
@@ -804,6 +823,7 @@ class SistemaRecebimentoApp(ctk.CTk):
         
         self.adicionar_log("📄 PDF selecionado. Processando em segundo plano...")
         self.btn_registrar.configure(state="disabled")
+        self.is_processing = True
 
         def processar_pdf_em_thread():
             try:
@@ -842,9 +862,11 @@ class SistemaRecebimentoApp(ctk.CTk):
                     
                 data_match = re.search(r'DATA DA EMISSÃO\s*\n\s*(\d{2}/\d{2}/\d{4})', texto_pdf)
                 if data_match:
-                    data_emi = data_match.group(1)[:10]
+                    data_emi_str = data_match.group(1)[:10]
+                    data_emi = datetime.strptime(data_emi_str, "%d/%m/%Y").strftime("%d/%m/%y")
                 elif re.search(r'(\d{2}/\d{2}/\d{4})', texto_pdf):
-                    data_emi = re.search(r'(\d{2}/\d{2}/\d{4})', texto_pdf).group(1)[:10]
+                    data_emi_str = re.search(r'(\d{2}/\d{2}/\d{4})', texto_pdf).group(1)[:10]
+                    data_emi = datetime.strptime(data_emi_str, "%d/%m/%Y").strftime("%d/%m/%y")
                     
                 valor_match = re.search(r'VALOR TOTAL(?: DA NOTA)?[\s\S]{0,80}?R?\$?[\s]*([0-9\.]+,\d{2})', texto_pdf, re.IGNORECASE)
                 if valor_match:
@@ -867,11 +889,14 @@ class SistemaRecebimentoApp(ctk.CTk):
                 self.after(0, lambda: self.abrir_popup_manual(chave=chave, nf=nf, fornecedor=fornecedor, data_emissao=data_emi, valor=valor))
             except Exception as e:
                 self.after(0, lambda: messagebox.showerror("Erro", f"Falha ao processar o arquivo PDF: {e}"))
+            finally:
+                self.is_processing = False
 
         threading.Thread(target=processar_pdf_em_thread, daemon=True).start()
 
     # --- FLUXO DE API NORMAL ---
     def iniciar_consulta_api(self):
+        if self.is_processing: return
         chave = self.entrada_chave.get().replace(" ", "").strip()
         if len(chave) != 44 or not chave.isdigit():
             messagebox.showwarning("Chave Inválida", "A chave deve conter exatamente 44 números.")
@@ -882,9 +907,10 @@ class SistemaRecebimentoApp(ctk.CTk):
             self.entrada_chave.delete(0, 'end')
             return
 
+        self.is_processing = True
         self.entrada_chave.configure(state="disabled")
         self.adicionar_log("Buscando dados da NF na Sefaz...")
-        threading.Thread(target=self.thread_consultar_api, args=(chave,)).start()
+        threading.Thread(target=self.thread_consultar_api, args=(chave,), daemon=True).start()
 
     def thread_consultar_api(self, chave):
         try:
@@ -930,6 +956,8 @@ class SistemaRecebimentoApp(ctk.CTk):
                 self.after(0, self.perguntar_preenchimento_manual, chave, erro_msg)
         except Exception:
             self.after(0, self.perguntar_preenchimento_manual, chave, f"Falha de Conexão com a Internet ou API.")
+        finally:
+            self.is_processing = False
 
     def perguntar_preenchimento_manual(self, chave, motivo):
         self.adicionar_log(f"Falha na API: {motivo}")
@@ -947,7 +975,6 @@ class SistemaRecebimentoApp(ctk.CTk):
         janela_popup.title("Cadastro Completo da Nota")
         janela_popup.geometry("480x700")
         janela_popup.resizable(False, False)
-        janela_popup.attributes("-topmost", True) 
         janela_popup.grab_set() 
         
         janela_popup.update_idletasks()
@@ -1005,7 +1032,8 @@ class SistemaRecebimentoApp(ctk.CTk):
         frame_oc_popup = ctk.CTkFrame(popup, fg_color="transparent")
         frame_oc_popup.pack(padx=50, pady=(0, 5), anchor="w")
         
-        entry_oc = ctk.CTkEntry(frame_oc_popup, width=270, placeholder_text="Opcional")
+        vcmd_oc_popup = (janela_popup.register(self.validate_oc), '%P')
+        entry_oc = ctk.CTkEntry(frame_oc_popup, width=270, placeholder_text="Opcional", validate="key", validatecommand=vcmd_oc_popup)
         entry_oc.pack(side="left")
         
         lista_ocs_popup = []
@@ -1069,7 +1097,7 @@ class SistemaRecebimentoApp(ctk.CTk):
 
         def confirmar_manual(event=None):
             c_text = entry_chave_popup.get().replace(" ", "").strip()
-            f_text = entry_fornecedor.get().strip().upper()
+            f_text = entry_fornecedor.get().strip().title()
             n_text = entry_nf.get().strip()
             emi_text = entry_emissao.get().strip()
             e_text = entry_especie.get().strip()
@@ -1096,8 +1124,8 @@ class SistemaRecebimentoApp(ctk.CTk):
             if not e_text or e_text == "Selecione..." or e_text == "":
                 messagebox.showwarning("Aviso", "Selecione uma Espécie válida.")
                 return
-            if not v_text.isdigit():
-                messagebox.showwarning("Dados Inválidos", "O campo 'Qtd. Volumes' deve conter apenas números.", parent=popup)
+            if not v_text.isdigit() or int(v_text) <= 0:
+                messagebox.showwarning("Dados Inválidos", "O campo 'Qtd. Volumes' deve conter um número maior que zero.", parent=popup)
                 return
             try:
                 float(val_text)
@@ -1119,6 +1147,8 @@ class SistemaRecebimentoApp(ctk.CTk):
             self.entrada_especie.set(e_text)
             self.entrada_volumes.delete(0, 'end'); self.entrada_volumes.insert(0, v_text)
             
+            if hasattr(self, 'lista_ocs_atual'):
+                self.lista_ocs_atual.clear()
             self.entrada_oc.delete(0, 'end'); self.entrada_oc.insert(0, oc_text)
             self.entrada_prazo.set(prazo_text if prazo_text else "Antecipado")
             
@@ -1228,7 +1258,8 @@ class SistemaRecebimentoApp(ctk.CTk):
                 
                 with open(caminho_absoluto, "wb") as f:
                     f.write(base64.b64decode(b64_limpo))
-                caminho_hiperlink = f'=HYPERLINK("{caminho_absoluto}", "Abrir PDF")'
+                caminho_relativo = f'.\\{os.path.basename(PASTA_PDFS)}\\{mes_nome}\\{nome_pdf}'
+                caminho_hiperlink = f'=HYPERLINK("{caminho_relativo}", "Abrir PDF")'
             except Exception as e:
                 self.adicionar_log(f"Aviso: Não foi possível gerar o PDF: {e}")
 
@@ -1256,7 +1287,10 @@ class SistemaRecebimentoApp(ctk.CTk):
                         return
             
             wb.close()
-            ajustar_colunas_excel(NOME_ARQUIVO)
+            ajustar_colunas_excel(NOME_ARQUIVO, aba_especifica=aba_atual)
+            
+            if self.chave_atual not in self.chaves_registradas:
+                self.chaves_registradas.add(self.chave_atual)
             
             self.adicionar_log(f"✅ Sucesso! NF {self.nf_atual} armazenada na aba '{aba_atual}'.")
             messagebox.showinfo("Sucesso", f"A Nota Fiscal {self.nf_atual} foi registrada com sucesso!")
@@ -1288,7 +1322,7 @@ class SistemaRecebimentoApp(ctk.CTk):
 
         ctk.CTkLabel(search_frame, text="Pesquisar por:", text_color=C_TEXT).grid(row=0, column=0, sticky="w", padx=(0, 10))
         self.modo_pesquisa = ctk.CTkOptionMenu(
-            search_frame, values=["Chave de Acesso", "Fornecedor", "Colaborador", "Data Recebimento", "Data Emissão"],
+            search_frame, values=["Chave de Acesso", "Fornecedor", "Colaborador", "Data Recebimento", "Data Emissão", "Ordem de Compra"],
             fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c", width=145, command=self.trocar_campo_busca
         )
         self.modo_pesquisa.grid(row=1, column=0, pady=(5, 0), padx=(0, 10))
@@ -1340,7 +1374,7 @@ class SistemaRecebimentoApp(ctk.CTk):
         modo = self.modo_pesquisa.get()
         if modo in ["Data Recebimento", "Data Emissão"]: termo = self.entrada_data.get().strip().lower()
         elif modo == "Colaborador": termo = self.entrada_colaborador.get().strip().lower()
-        elif modo == "Chave de Acesso": termo = self.entrada_pesquisa.get().replace(" ", "").strip()
+        elif modo == "Chave de Acesso": termo = self.entrada_pesquisa.get().replace(" ", "").strip().lower()
         else: termo = self.entrada_pesquisa.get().strip().lower()
         
         if not termo: return
@@ -1365,6 +1399,7 @@ class SistemaRecebimentoApp(ctk.CTk):
                     elif modo == "Fornecedor" and len(row) > 2 and row[2]: dado_alvo = str(row[2])
                     elif modo == "Data Emissão" and len(row) > 4 and row[4]: dado_alvo = str(row[4])
                     elif modo == "Chave de Acesso" and len(row) > 5 and row[5]: dado_alvo = str(row[5])
+                    elif modo == "Ordem de Compra" and len(row) > 12 and row[12]: dado_alvo = str(row[12])
                     
                     if termo in dado_alvo.lower():
                         self.resultados_busca.append((row, sheet_name))
@@ -1424,7 +1459,14 @@ class SistemaRecebimentoApp(ctk.CTk):
         ctk.CTkLabel(col_esq, text=f"📦 Volumes: {vol}   |   Espécie: {esp}", font=("Arial", 12), text_color=C_TEXT).pack(anchor="w", pady=(4,0))
         if valor:
             try:
-                valor_fmt = f"R$ {float(str(valor).replace(',', '.')):.2f}".replace('.', ',')
+                val_limpo = str(valor).replace("R$", "").strip()
+                if "." in val_limpo and "," in val_limpo:
+                    val_float = float(val_limpo.replace(".", "").replace(",", "."))
+                elif "," in val_limpo:
+                    val_float = float(val_limpo.replace(",", "."))
+                else:
+                    val_float = float(val_limpo)
+                valor_fmt = f"R$ {val_float:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
                 ctk.CTkLabel(col_esq, text=f"💰 Valor: {valor_fmt}", font=("Arial", 12, "bold"), text_color="#27ae60").pack(anchor="w")
             except:
                 ctk.CTkLabel(col_esq, text=f"💰 Valor: R$ {valor}", font=("Arial", 12, "bold"), text_color="#27ae60").pack(anchor="w")
@@ -1493,6 +1535,19 @@ class SistemaRecebimentoApp(ctk.CTk):
                 for row_idx in range(ws.max_row, 1, -1):
                     chave_celula = ws.cell(row=row_idx, column=6).value
                     if chave_celula and str(chave_celula).strip() == str(chave_alvo).strip():
+                        nf = ws.cell(row=row_idx, column=4).value
+                        
+                        nome_pdf = f"NF_{nf}_{str(chave_alvo)[:10]}.pdf"
+                        for mes in MESES:
+                            caminho_pdf_mes = os.path.abspath(os.path.join(PASTA_PDFS, mes, nome_pdf))
+                            if os.path.exists(caminho_pdf_mes):
+                                try: os.remove(caminho_pdf_mes)
+                                except: pass
+                        caminho_pdf_base = os.path.abspath(os.path.join(PASTA_PDFS, nome_pdf))
+                        if os.path.exists(caminho_pdf_base):
+                            try: os.remove(caminho_pdf_base)
+                            except: pass
+                            
                         ws.delete_rows(row_idx)
                         wb.save(NOME_ARQUIVO)
                         encontrou = True
@@ -1500,8 +1555,13 @@ class SistemaRecebimentoApp(ctk.CTk):
                 if encontrou: break
             wb.close()
             ajustar_colunas_excel(NOME_ARQUIVO)
-            if encontrou: messagebox.showinfo("Sucesso", "O registro foi excluído da planilha!"); self.realizar_consulta()
-            else: messagebox.showwarning("Erro", "O registro não pôde ser localizado fisicamente no arquivo.")
+            if encontrou:
+                if chave_alvo in self.chaves_registradas:
+                    self.chaves_registradas.remove(chave_alvo)
+                messagebox.showinfo("Sucesso", "O registro foi excluído da planilha!")
+                self.realizar_consulta()
+            else: 
+                messagebox.showwarning("Erro", "O registro não pôde ser localizado fisicamente no arquivo.")
         except PermissionError:
             messagebox.showerror("Erro", "A planilha está aberta no Excel. Feche-a antes de continuar.")
 
@@ -1510,7 +1570,6 @@ class SistemaRecebimentoApp(ctk.CTk):
         janela_popup.title("Editar Nota Fiscal")
         janela_popup.geometry("480x700")
         janela_popup.resizable(False, False)
-        janela_popup.attributes("-topmost", True)
         janela_popup.grab_set()
         
         janela_popup.update_idletasks()
@@ -1560,7 +1619,8 @@ class SistemaRecebimentoApp(ctk.CTk):
         frame_oc_popup = ctk.CTkFrame(popup, fg_color="transparent")
         frame_oc_popup.pack(padx=50, pady=(0, 5), anchor="w")
         
-        entry_oc = ctk.CTkEntry(frame_oc_popup, width=270)
+        vcmd_oc_edit = (janela_popup.register(self.validate_oc), '%P')
+        entry_oc = ctk.CTkEntry(frame_oc_popup, width=270, validate="key", validatecommand=vcmd_oc_edit)
         entry_oc.pack(side="left")
         
         val_oc = get_val(12)
@@ -1633,7 +1693,7 @@ class SistemaRecebimentoApp(ctk.CTk):
                 encontrou = False
                 for row_idx in range(ws.max_row, 1, -1):
                     if str(ws.cell(row=row_idx, column=6).value).strip() == chave_alvo.strip():
-                        ws.cell(row=row_idx, column=3).value = entry_fornecedor.get().strip().upper()
+                        ws.cell(row=row_idx, column=3).value = entry_fornecedor.get().strip().title()
                         ws.cell(row=row_idx, column=4).value = entry_nf.get().strip()
                         ws.cell(row=row_idx, column=5).value = entry_emissao.get().strip()
                         ws.cell(row=row_idx, column=7).value = entry_especie.get().strip()
@@ -1662,6 +1722,8 @@ class SistemaRecebimentoApp(ctk.CTk):
                 else:
                     wb.close()
                     messagebox.showwarning("Erro", "Não foi possível encontrar a linha desta nota na planilha.", parent=janela_popup)
+            except PermissionError:
+                messagebox.showerror("Erro de Permissão", f"A planilha está aberta no Excel.\nFeche a planilha e tente novamente.", parent=janela_popup)
             except Exception as e:
                 messagebox.showerror("Erro", f"Falha ao salvar edição:\n{e}", parent=janela_popup)
 
@@ -1704,19 +1766,16 @@ class SistemaRecebimentoApp(ctk.CTk):
         ctk.CTkLabel(filtros_frame, text="Gerar com Gráfico?").grid(row=2, column=0, padx=10, pady=5, sticky="w")
         
         self.rel_gerar_grafico = ctk.CTkOptionMenu(
-            filtros_frame, values=["Não", "Sim"], fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c",
-            command=self.toggle_opcoes_grafico
+            filtros_frame, values=["Não", "Sim"], fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c"
         )
         self.rel_gerar_grafico.grid(row=3, column=0, padx=10, pady=5, sticky="ew")
 
-        self.lbl_tipo_grafico = ctk.CTkLabel(filtros_frame, text="Tipo de Gráfico:")
+        self.lbl_tipo_grafico = ctk.CTkLabel(filtros_frame, text="Tipo de Relatório:")
         self.lbl_tipo_grafico.grid(row=2, column=1, padx=10, pady=5, sticky="w")
-        self.lbl_tipo_grafico.grid_remove()
         
-        self.rel_opcoes_grafico = ["Fornecedores (Qtd Notas)", "Usuários (Qtd Notas)", "Valores por Mês (R$)", "Taxa de Atrasos (Ranking)"]
+        self.rel_opcoes_grafico = ["- (Padrão)", "Fornecedores (Qtd Notas)", "Usuários (Qtd Notas)", "Valores por Mês (R$)", "Taxa de Atrasos (Ranking)"]
         self.rel_cb_grafico = ctk.CTkOptionMenu(filtros_frame, values=self.rel_opcoes_grafico, fg_color=C_PRIMARY, button_color=C_PRIMARY_HOVER, button_hover_color="#004d2c")
         self.rel_cb_grafico.grid(row=3, column=1, padx=10, pady=5, sticky="ew")
-        self.rel_cb_grafico.grid_remove()
         
         ctk.CTkButton(filtros_frame, text="Gerar Relatório", command=self.gerar_relatorio, fg_color=C_PRIMARY, hover_color=C_PRIMARY_HOVER).grid(row=3, column=2, padx=10, pady=5, sticky="ew")
         
@@ -1728,44 +1787,49 @@ class SistemaRecebimentoApp(ctk.CTk):
         
         self.btn_exportar_txt = ctk.CTkButton(self.rel_filtro_view, text="💾 Exportar para Excel", command=self.exportar_excel, fg_color="#27ae60", hover_color="#219653")
         self.btn_exportar_txt.pack(pady=10)
-        self.btn_exportar_txt.pack_forget() 
-
-        # View 2: Chart (Fullscreen)
-        self.rel_chart_view = ctk.CTkFrame(self.tab_relatorio, fg_color="transparent")
-        
-        top_bar = ctk.CTkFrame(self.rel_chart_view, fg_color="transparent")
-        top_bar.pack(fill="x", pady=(10, 0), padx=10)
-        
-        ctk.CTkButton(top_bar, text="⬅ Voltar aos Filtros", width=120, command=self.voltar_para_filtros, fg_color=C_TEXT_MUTED, hover_color="#555555").pack(side="left")
-        ctk.CTkButton(top_bar, text="💾 Exportar para Excel", width=150, command=self.exportar_excel, fg_color="#27ae60", hover_color="#219653").pack(side="right")
-        
-        self.rel_chart_resumo_frame = ctk.CTkScrollableFrame(self.rel_chart_view, fg_color=C_SURFACE, corner_radius=10, border_width=1, border_color="#e0e0e0", height=100)
-        self.rel_chart_resumo_frame.pack(fill="x", pady=10, padx=10)
-        
-        self.rel_chart_lbl_resumo = ctk.CTkLabel(self.rel_chart_resumo_frame, text="", text_color=C_TEXT, font=("Arial", 14), justify="left")
-        self.rel_chart_lbl_resumo.pack(pady=10, padx=10, anchor="w")
-        
-        self.rel_grafico_frame = ctk.CTkFrame(self.rel_chart_view, fg_color="transparent")
-        self.rel_grafico_frame.pack(fill="both", expand=True, padx=10, pady=(0,10))
+        self.btn_exportar_txt.pack_forget()
         
         self.canvas_grafico = None
         self.fig_grafico = None
+        self.janela_relatorio_popup = None
         self.dados_brutos_relatorio = [] 
         self.resumo_texto_excel = ""
         self.resumo_dict_excel = {}
 
-    def voltar_para_filtros(self):
-        self.rel_chart_view.pack_forget()
-        self.rel_filtro_view.pack(expand=True, fill="both", padx=20, pady=20)
-
-    def toggle_opcoes_grafico(self, opcao):
-        if opcao == "Sim":
-            self.lbl_tipo_grafico.grid()
-            self.rel_cb_grafico.grid()
-        else:
-            self.lbl_tipo_grafico.grid_remove()
-            self.rel_cb_grafico.grid_remove()
+    def abrir_popup_relatorio(self, resumo_texto, fig):
+        if hasattr(self, 'janela_relatorio_popup') and self.janela_relatorio_popup and self.janela_relatorio_popup.winfo_exists():
+            self.janela_relatorio_popup.destroy()
+            
+        self.janela_relatorio_popup = ctk.CTkToplevel(self)
+        self.janela_relatorio_popup.title("Relatório Gerado")
+        self.janela_relatorio_popup.geometry("900x700")
         
+        self.janela_relatorio_popup.update_idletasks()
+        x = self.winfo_x() + (self.winfo_width() // 2) - (900 // 2)
+        y = self.winfo_y() + (self.winfo_height() // 2) - (700 // 2)
+        self.janela_relatorio_popup.geometry(f"+{x}+{y}")
+        
+        top_bar = ctk.CTkFrame(self.janela_relatorio_popup, fg_color="transparent")
+        top_bar.pack(fill="x", pady=10, padx=15)
+        
+        ctk.CTkButton(top_bar, text="⬅ Sair", width=120, command=self.janela_relatorio_popup.destroy, fg_color=C_TEXT_MUTED, hover_color="#555555").pack(side="left")
+        
+        if self.dados_brutos_relatorio:
+            ctk.CTkButton(top_bar, text="💾 Exportar para Excel", width=150, command=self.exportar_excel, fg_color="#27ae60", hover_color="#219653").pack(side="right")
+        
+        frame_resumo = ctk.CTkScrollableFrame(self.janela_relatorio_popup, fg_color=C_SURFACE, corner_radius=10, height=120)
+        frame_resumo.pack(fill="x", padx=15, pady=(0, 10))
+        
+        ctk.CTkLabel(frame_resumo, text=resumo_texto, justify="left", font=("Courier New", 12), text_color=C_TEXT).pack(padx=10, pady=10, anchor="w")
+        
+        if fig:
+            frame_grafico = ctk.CTkFrame(self.janela_relatorio_popup, fg_color="transparent")
+            frame_grafico.pack(fill="both", expand=True, padx=15, pady=(0, 15))
+            
+            self.canvas_grafico = FigureCanvasTkAgg(fig, master=frame_grafico)
+            self.canvas_grafico.draw()
+            self.canvas_grafico.get_tk_widget().pack(fill="both", expand=True)
+
     def gerar_relatorio(self):
         try:
             dt_ini = datetime.strptime(self.rel_data_ini.get(), "%d/%m/%y").date()
@@ -1791,64 +1855,86 @@ class SistemaRecebimentoApp(ctk.CTk):
         
         try:
             wb = openpyxl.load_workbook(NOME_ARQUIVO, data_only=True, read_only=True)
-            for sheet_name in wb.sheetnames:
-                ws = wb[sheet_name]
-                for row in ws.iter_rows(min_row=2, values_only=True):
-                    if len(row) < 9: continue
-                    
-                    data_str = str(row[0]) if row[0] else ""
-                    colab = str(row[1]) if row[1] else ""
-                    forn = str(row[2]) if row[2] else "Desconhecido"
-                    valor_str = str(row[8]) if row[8] else "0"
-                    
-                    oc = str(row[12]) if len(row) > 12 and row[12] else "S/N"
-                    prazo = str(row[13]) if len(row) > 13 and row[13] else ""
-                    
-                    if not data_str: continue
-                    
-                    try:
-                        dt_row = datetime.strptime(data_str, "%d/%m/%y").date()
-                    except:
-                        continue
+            try:
+                for sheet_name in wb.sheetnames:
+                    ws = wb[sheet_name]
+                    for row in ws.iter_rows(min_row=2, values_only=True):
+                        if len(row) < 9: continue
                         
-                    if dt_ini <= dt_row <= dt_fim:
-                        if colab_alvo == "Todos" or colab_alvo.lower() in colab.lower():
-                            total_notas += 1
-                            try:
-                                val_norm = valor_str.strip()
-                                if "," in val_norm and "." in val_norm:
-                                    v = float(val_norm.replace(".", "").replace(",", "."))
-                                elif "," in val_norm:
-                                    v = float(val_norm.replace(",", "."))
-                                else:
-                                    v = float(val_norm)
-                                valor_total += v
-                            except: v = 0.0
+                        data_str = str(row[0]) if row[0] else ""
+                        colab = str(row[1]).strip().title() if row[1] else ""
+                        
+                        forn = "Desconhecido"
+                        if row[2]:
+                            palavras = str(row[2]).strip().title().split()
+                            forn = " ".join(palavras[:3]) if palavras else "Desconhecido"
                             
-                            dados_fornecedores[forn] = dados_fornecedores.get(forn, 0) + 1
-                            dados_usuarios[colab] = dados_usuarios.get(colab, 0) + 1
-                            mes_ano = f"{dt_row.month:02d}/{dt_row.year}"
-                            dados_meses[mes_ano] = dados_meses.get(mes_ano, 0.0) + v
+                        valor_str = str(row[8]) if row[8] else "0"
+                        oc = str(row[12]) if len(row) > 12 and row[12] else "S/N"
+                        prazo = str(row[13]) if len(row) > 13 and row[13] else ""
+                        
+                        if not data_str: continue
+                        
+                        try:
+                            dt_row = datetime.strptime(data_str, "%d/%m/%y").date()
+                        except:
+                            continue
                             
-                            if prazo == "Não":
-                                if forn not in dados_atrasos: dados_atrasos[forn] = []
-                                dados_atrasos[forn].append(oc)
-                            
-                            self.dados_brutos_relatorio.append(row)
-            wb.close()
+                        if dt_ini <= dt_row <= dt_fim:
+                            if colab_alvo == "Todos" or colab_alvo.lower() in colab.lower():
+                                total_notas += 1
+                                try:
+                                    val_limpo = valor_str.replace("R$", "").strip()
+                                    if "," in val_limpo and "." in val_limpo:
+                                        v = float(val_limpo.replace(".", "").replace(",", "."))
+                                    elif "," in val_limpo:
+                                        v = float(val_limpo.replace(",", "."))
+                                    else:
+                                        v = float(val_limpo)
+                                    valor_total += v
+                                except: v = 0.0
+                                
+                                dados_fornecedores[forn] = dados_fornecedores.get(forn, 0) + 1
+                                dados_usuarios[colab] = dados_usuarios.get(colab, 0) + 1
+                                mes_ano = f"{dt_row.month:02d}/{dt_row.year}"
+                                dados_meses[mes_ano] = dados_meses.get(mes_ano, 0.0) + v
+                                
+                                if prazo == "Não":
+                                    if forn not in dados_atrasos: dados_atrasos[forn] = []
+                                    dados_atrasos[forn].append(oc)
+                                
+                                self.dados_brutos_relatorio.append(row)
+            finally:
+                wb.close()
             
             resumo_texto = f"Período: {dt_ini.strftime('%d/%m/%Y')} a {dt_fim.strftime('%d/%m/%Y')} | Colaborador: {colab_alvo}\n"
             resumo_texto += f"Total de Notas: {total_notas} | Valor Total: R$ {valor_total:,.2f}\n".replace(",", "X").replace(".", ",").replace("X", ".")
             
-            if self.rel_cb_grafico.get() == "Taxa de Atrasos (Ranking)" or self.rel_gerar_grafico.get() == "Não":
+            tipo_selecionado = self.rel_cb_grafico.get()
+            
+            if tipo_selecionado == "Taxa de Atrasos (Ranking)":
                 if dados_atrasos:
                     resumo_texto += "\n--- RANKING DE FORNECEDORES COM ATRASO ---\n"
-                    # Ordenar decrescente pela quantidade de atrasos
                     forn_atrasos_ordenados = sorted(dados_atrasos.items(), key=lambda x: len(x[1]), reverse=True)
                     for f, ocs in forn_atrasos_ordenados:
                         resumo_texto += f"Fornecedor: {f} - {len(ocs)} atraso(s) (OCs: {', '.join(ocs)})\n"
                 else:
                     resumo_texto += "\n--- RANKING DE FORNECEDORES COM ATRASO ---\nNenhum atraso registrado no período.\n"
+            elif tipo_selecionado == "Fornecedores (Qtd Notas)":
+                resumo_texto += "\n--- TOP 10 FORNECEDORES (QTD NOTAS) ---\n"
+                top_fornecedores = dict(sorted(dados_fornecedores.items(), key=lambda item: item[1], reverse=True)[:10])
+                for f, qtd in top_fornecedores.items():
+                    resumo_texto += f"{f}: {qtd} nota(s)\n"
+            elif tipo_selecionado == "Usuários (Qtd Notas)":
+                resumo_texto += "\n--- NOTAS POR USUÁRIO ---\n"
+                for u, qtd in sorted(dados_usuarios.items(), key=lambda item: item[1], reverse=True):
+                    resumo_texto += f"{u}: {qtd} nota(s)\n"
+            elif tipo_selecionado == "Valores por Mês (R$)":
+                resumo_texto += "\n--- VALORES RECEBIDOS POR MÊS ---\n"
+                meses_ordenados = sorted(dados_meses.keys(), key=lambda m: datetime.strptime(m, "%m/%Y"))
+                for m in meses_ordenados:
+                    fmt_val = f"{dados_meses[m]:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                    resumo_texto += f"{m}: R$ {fmt_val}\n"
 
             self.resumo_texto_excel = resumo_texto
             
@@ -1862,25 +1948,20 @@ class SistemaRecebimentoApp(ctk.CTk):
             if self.rel_gerar_grafico.get() == "Não":
                 tipo_graf = "Nenhum"
             else:
-                tipo_graf = self.rel_cb_grafico.get()
+                tipo_graf = tipo_selecionado
             
-            if tipo_graf == "Nenhum" or tipo_graf == "Taxa de Atrasos (Ranking)" or total_notas == 0:
+            if total_notas == 0:
                 self.rel_lbl_resumo.configure(text=resumo_texto, text_color=C_TEXT, font=("Courier New", 12))
-                if total_notas > 0:
-                    self.btn_exportar_txt.pack(pady=10)
-                else:
-                    self.btn_exportar_txt.pack_forget()
-                    
-                if tipo_graf == "Taxa de Atrasos (Ranking)":
-                    self.rel_chart_view.pack_forget()
-                    self.rel_filtro_view.pack(expand=True, fill="both", padx=20, pady=20)
+                self.btn_exportar_txt.pack_forget()
+                return
+
+            if tipo_graf == "Nenhum" or tipo_graf == "Taxa de Atrasos (Ranking)" or tipo_graf == "- (Padrão)":
+                self.rel_lbl_resumo.configure(text=resumo_texto, text_color=C_TEXT, font=("Courier New", 12))
+                self.btn_exportar_txt.pack(pady=10)
             else:
-                self.rel_filtro_view.pack_forget()
-                self.rel_chart_view.pack(expand=True, fill="both", padx=20, pady=20)
-                
-                self.rel_chart_lbl_resumo.configure(text=resumo_texto)
-                
-                fig, ax = plt.subplots(figsize=(8, 4))
+                self.rel_lbl_resumo.configure(text="Relatório gerado em janela externa.", text_color=C_TEXT)
+                self.btn_exportar_txt.pack_forget()
+                fig, ax = plt.subplots(figsize=(10, 5))
                 fig.patch.set_facecolor(C_BG)
                 ax.set_facecolor(C_SURFACE)
                 
@@ -1900,12 +1981,9 @@ class SistemaRecebimentoApp(ctk.CTk):
                     ax.set_title("Valor Total Recebido por Mês")
                     ax.tick_params(axis='x', rotation=45, labelsize=9)
                     
-                plt.tight_layout()
-                fig.subplots_adjust(left=0.15)
+                fig.subplots_adjust(bottom=0.3, left=0.15, right=0.95)
                 self.fig_grafico = fig
-                self.canvas_grafico = FigureCanvasTkAgg(fig, master=self.rel_grafico_frame)
-                self.canvas_grafico.draw()
-                self.canvas_grafico.get_tk_widget().pack(fill="both", expand=True)
+                self.abrir_popup_relatorio(resumo_texto, fig)
             
         except Exception as e:
             self.rel_lbl_resumo.configure(text=f"Erro ao gerar relatório:\n{e}", text_color="#d9534f")
@@ -1939,12 +2017,11 @@ class SistemaRecebimentoApp(ctk.CTk):
             if self.fig_grafico:
                 import io
                 img_data = io.BytesIO()
-                self.fig_grafico.savefig(img_data, format='png', facecolor='#ffffff')
+                self.fig_grafico.savefig(img_data, format='png', facecolor='#ffffff', bbox_inches='tight')
                 img_data.seek(0)
                 
                 img_excel = XLImage(img_data)
-                img_excel.width = 600
-                img_excel.height = 300
+                # Deixando o tamanho original proporcional para não espremer a imagem
                 ws_resumo.add_image(img_excel, "A5")
                 
             ws_brutos = wb.create_sheet("Dados Filtrados")
@@ -1954,19 +2031,19 @@ class SistemaRecebimentoApp(ctk.CTk):
                 ws_brutos.append(row)
                 
             wb.save(caminho_salvar)
+            wb.close()
             
             resp = messagebox.askyesno("Sucesso", "Relatório gerado com sucesso!\nDeseja abrir o arquivo agora?")
             if resp:
                 os.startfile(caminho_salvar)
             else:
-                self.voltar_para_filtros()
+                pass
                 
+        except PermissionError:
+            messagebox.showerror("Erro de Permissão", f"O arquivo '{caminho_salvar}' está aberto no Excel.\nFeche-o e tente novamente.")
         except Exception as e:
             messagebox.showerror("Erro", f"Ocorreu um erro ao exportar:\n{e}")
 
-# =========================================================================
-# INICIALIZAÇÃO DO PROGRAMA
-# =========================================================================
 if __name__ == "__main__":
     tela_login = LoginColaborador()
     tela_login.mainloop()

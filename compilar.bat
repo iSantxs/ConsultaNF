@@ -18,7 +18,7 @@ echo [2/3] Compilando o aplicativo (Isso pode levar alguns minutos)...
 :: --name: Nome do aplicativo final
 :: --icon: Define o icone do executavel
 :: --add-data: Anexa o arquivo de icone dentro da compilacao para ser lido em tempo de execucao
-pyinstaller --noconfirm --windowed --onedir --icon="logo.ico" --add-data "logo.ico;." --add-data "logo.png;." --name "ConsultaNF" ConsultaNF.py
+pyinstaller --noconfirm --windowed --onedir --icon="logo.ico" --add-data "logo.ico;." --add-data "logo.png;." --name "ConsultaNF" main.py
 
 echo.
 echo [3/3] Limpando arquivos temporarios...

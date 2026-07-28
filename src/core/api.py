@@ -35,28 +35,43 @@ def consultar_api_paga(chave, api_key, timeout=12):
     Retorna (xml_string, pdf_b64) ou lança Exception em caso de erro.
     """
     headers = {"api-key": api_key}
-    resp = requests.put(f'https://api.meudanfe.com.br/v2/fd/add/{chave}', headers=headers, timeout=timeout)
+    resp_add = requests.put(f'https://api.meudanfe.com.br/v2/fd/add/{chave}', headers=headers, timeout=timeout)
     
-    if resp.status_code == 200:
-        data = resp.json()
-        xml_string = data.get('data', '')
-        if not xml_string:
-            raise Exception("A API MeuDanfe não retornou o XML.")
+    if resp_add.status_code == 200:
+        # 2. Buscar o XML
+        resp_xml = requests.get(f'https://api.meudanfe.com.br/v2/fd/get/xml/{chave}', headers=headers, timeout=timeout)
+        if resp_xml.status_code == 200:
+            xml_string = resp_xml.text
+        else:
+            raise Exception(f"Falha ao buscar XML no MeuDanfe. Status: {resp_xml.status_code}")
+            
+        if not xml_string or "<" not in xml_string:
+            # Pode ser que retornou um JSON de erro ao invés do XML
+            raise Exception("A API MeuDanfe não retornou o XML válido.")
             
         xml_b64 = base64.b64encode(xml_string.encode('utf-8')).decode('utf-8')
         pdf_b64 = None
         
+        # 3. Buscar o PDF
         try:
-            # Tentar gerar PDF auxiliar
-            resp_pdf = requests.post('https://consultadanfe.com/api/v1/danfe', json={'xml_base64': xml_b64}, timeout=10)
-            if resp_pdf.status_code == 200:
-                pdf_b64 = resp_pdf.json().get('pdf_base64')
+            resp_pdf = requests.get(f'https://api.meudanfe.com.br/v2/fd/get/da/{chave}', headers=headers, timeout=timeout)
+            if resp_pdf.status_code == 200 and resp_pdf.content:
+                pdf_b64 = base64.b64encode(resp_pdf.content).decode('utf-8')
         except Exception:
-            pass # Falha na conversão de PDF não impede o salvamento do XML
+            pass 
+            
+        # Fallback de conversão de PDF caso o GET PDF falhe
+        if not pdf_b64:
+            try:
+                resp_pdf_fb = requests.post('https://consultadanfe.com/api/v1/danfe', json={'xml_base64': xml_b64}, timeout=10)
+                if resp_pdf_fb.status_code == 200:
+                    pdf_b64 = resp_pdf_fb.json().get('pdf_base64')
+            except Exception:
+                pass
             
         return xml_string, pdf_b64
     else:
-        erro_msg = f"A API MeuDanfe retornou erro. Status: {resp.status_code}"
-        if resp.status_code in [402, 403]:
+        erro_msg = f"A API MeuDanfe retornou erro no ADD. Status: {resp_add.status_code}"
+        if resp_add.status_code in [402, 403]:
             erro_msg = "Saldo insuficiente no MeuDanfe ou Chave Inválida."
         raise Exception(erro_msg)

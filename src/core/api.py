@@ -41,12 +41,12 @@ def consultar_api_paga(chave, api_key, timeout=12):
         # 2. Buscar o XML
         resp_xml = requests.get(f'https://api.meudanfe.com.br/v2/fd/get/xml/{chave}', headers=headers, timeout=timeout)
         if resp_xml.status_code == 200:
-            xml_string = resp_xml.text
+            xml_json = resp_xml.json()
+            xml_string = xml_json.get('data', '')
         else:
             raise Exception(f"Falha ao buscar XML no MeuDanfe. Status: {resp_xml.status_code}")
             
         if not xml_string or "<" not in xml_string:
-            # Pode ser que retornou um JSON de erro ao invés do XML
             raise Exception("A API MeuDanfe não retornou o XML válido.")
             
         xml_b64 = base64.b64encode(xml_string.encode('utf-8')).decode('utf-8')
@@ -55,8 +55,12 @@ def consultar_api_paga(chave, api_key, timeout=12):
         # 3. Buscar o PDF
         try:
             resp_pdf = requests.get(f'https://api.meudanfe.com.br/v2/fd/get/da/{chave}', headers=headers, timeout=timeout)
-            if resp_pdf.status_code == 200 and resp_pdf.content:
-                pdf_b64 = base64.b64encode(resp_pdf.content).decode('utf-8')
+            if resp_pdf.status_code == 200:
+                pdf_json = resp_pdf.json()
+                pdf_data = pdf_json.get('data', '')
+                if pdf_data:
+                    # O PDF já vem em base64 da API
+                    pdf_b64 = pdf_data
         except Exception:
             pass 
             

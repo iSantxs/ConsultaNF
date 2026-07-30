@@ -45,8 +45,17 @@ pip install customtkinter requests openpyxl PyPDF2 matplotlib tkcalendar Pillow
 
 3. Execute a aplicação:
 ```bash
-python ConsultaNF.py
+python main.py
 ```
+
+## 🏗️ Arquitetura do Projeto
+
+O sistema foi refatorado para uma arquitetura modular, separando as responsabilidades:
+* `main.py`: Ponto de entrada da aplicação.
+* `src/core/`: Módulos de regras de negócio (`api.py` para comunicação web, `database.py` para Excel).
+* `src/ui/`: Módulos de interface gráfica (`login.py`, `main_app.py`).
+* `src/utils/`: Ferramentas auxiliares (`pdf_handler.py`, `helpers.py`).
+* `src/constants.py`: Definições globais de cores e caminhos.
 
 ## 🛠️ Como Utilizar
 
@@ -63,7 +72,7 @@ python ConsultaNF.py
 Para compilar o código fonte em um executável autônomo (Windows), certifique-se de ter o `pyinstaller` instalado e execute o script `compilar.bat` presente na raiz do projeto (se disponível) ou execute o comando abaixo:
 
 ```bash
-pyinstaller --noconfirm --onedir --windowed --icon "logo.ico" --add-data "logo.ico;." --add-data "logo.png;." "ConsultaNF.py"
+pyinstaller --noconfirm --onedir --windowed --icon "logo.ico" --add-data "logo.ico;." --add-data "logo.png;." "main.py"
 ```
 
 ## 📄 Licença / Autoria

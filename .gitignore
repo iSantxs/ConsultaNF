@@ -10,6 +10,7 @@ obj/
 publish/
 .vs/
 *.user
+*.zip
 
 # Compilação Python
 __pycache__/

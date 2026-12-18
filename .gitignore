@@ -1,0 +1,19 @@
+# Configurações locais e segredos (API Key)
+config_sistema.json
+.env
+*.xlsx
+PDFs_Recebimento/
+
+# Compilação C# (.NET)
+bin/
+obj/
+publish/
+.vs/
+*.user
+
+# Compilação Python
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec

@@ -1,81 +1,55 @@
-# Sistema de Recebimento de Materiais (ConsultaNF)
+# Sistema de Recebimento de Materiais (ConsultaNF — C#)
 
-![Badge](https://img.shields.io/badge/Status-WIP-blue)
-![Python](https://img.shields.io/badge/Python-3.x-blue)
-![CustomTkinter](https://img.shields.io/badge/GUI-CustomTkinter-blueviolet)
+![Status](https://img.shields.io/badge/Status-Ativo-brightgreen)
+![.NET](https://img.shields.io/badge/.NET-8.0-512BD4)
+![WPF](https://img.shields.io/badge/GUI-WPF-blue)
 
-Um sistema desktop moderno e eficiente desenvolvido em Python para o gerenciamento e recebimento de Notas Fiscais (NFe). O aplicativo permite a automação da entrada de dados, consulta de notas diretamente da SEFAZ (via API) e geração de relatórios gerenciais, com persistência de dados localmente em planilhas Excel.
+Aplicativo desktop em **C# (.NET 8 + WPF)** desenvolvido para gerenciamento e recebimento de Notas Fiscais Eletrônicas (NF-e). Automatiza a entrada de dados via leitor de código de barras (API SEFAZ / MeuDanfe), importação local de XML e PDF, consulta detalhada e geração de relatórios com gráficos em Excel.
 
 ## ✨ Funcionalidades Principais
 
-*   **Bipagem Rápida (API):** Leitura de chave de acesso de 44 dígitos com preenchimento automático dos dados da nota fiscal (Fornecedor, Valor, Data de Emissão, Número da NF, etc).
-*   **Importação de XML e PDF:** Extração inteligente e em segundo plano de dados a partir de arquivos XML e documentos em PDF, permitindo o lançamento de notas sem conexão à API ou arquivos locais.
-*   **Gestão de Registros:** Interface completa para consulta, edição, exclusão e sinalização de notas fiscais com divergências ou problemas (NF Problema).
-*   **Relatórios e Gráficos Inteligentes:** Geração de painéis gerenciais e exportação de resumos detalhados (com gráficos gerados via Matplotlib) diretamente para o Excel, agrupados por período, fornecedor ou colaborador.
-*   **Integração Excel Nativa:** Todos os dados são consolidados em tempo real em uma planilha `.xlsx` organizada por abas (meses), com autoajuste de colunas.
-*   **Multi-usuário Local:** Controle de acesso simples e gestão de lista de colaboradores (cadastro, seleção e exclusão).
+* **Bipagem Rápida (API) com Validação Módulo 11:** Leitura de chave de acesso de 44 dígitos com validação matemática do dígito verificador antes da consulta online, pré-visualização dos dados da nota, botão de cancelar bipagem e limite de taxa/tentativas anti-bloqueio.
+* **Importação Local de XML e PDF:** Leitura de arquivos XML (`System.Xml.Linq`) e extração em segundo plano de dados de DANFEs em PDF (`PdfPig`), com conversão automática para PDF quando disponível.
+* **Conferência Completa:** Registro de Espécie, Volumes, múltiplas Ordens de Compra, Entrega no Prazo, Entrega Total, Temperatura (incluindo valor para opções `Sim` e `Não`), Item Não Padrão (`Setor` e `Classe`) e sinalização de `NF Problema`.
+* **Consulta Avançada e Assíncrona:** Pesquisa em segundo plano sem travar a interface (mesmo com a planilha aberta no Excel para leitura), botão **Recentes**, filtros rápidos (*Todas*, *Com Problema*, *Em Atraso*, *Não Padrão*), edição, exclusão e download sob demanda de PDFs faltantes.
+* **Relatórios e Gráficos Nativos:** Geração assíncrona de resumos gerenciais e gráficos de barras em WPF (`BarChartControl`), com exportação completa (resumo, gráfico PNG e todas as 18 colunas) para `.xlsx`.
+* **Controle de Acesso:** Tela de login com seletor de colaboradores cadastrados e gerenciamento de usuários em `config_sistema.json`.
 
 ## 💻 Tecnologias Utilizadas
 
-*   **Linguagem:** [Python 3](https://www.python.org/)
-*   **Interface Gráfica (GUI):** [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter)
-*   **Manipulação de Excel:** [OpenPyXL](https://openpyxl.readthedocs.io/en/stable/)
-*   **Extração de PDF:** [PyPDF2](https://pypdf2.readthedocs.io/en/3.0.0/)
-*   **Geração de Gráficos:** [Matplotlib](https://matplotlib.org/)
-*   **Comunicação API:** `requests`
+* **Linguagem / Plataforma:** [C# / .NET 8 (Windows)](https://dotnet.microsoft.com/)
+* **Interface Gráfica:** [WPF (Windows Presentation Foundation)](https://learn.microsoft.com/dotnet/desktop/wpf/)
+* **Manipulação de Excel:** [ClosedXML](https://github.com/ClosedXML/ClosedXML)
+* **Extração de PDF:** [UglyToad.PdfPig](https://github.com/UglyToad/PdfPig)
+* **Rede & XML:** `HttpClient` (`System.Net.Http`) e `System.Xml.Linq`
 
-## 🚀 Como Executar o Projeto
+## 🏗️ Estrutura do Projeto
+
+* `ConsultaNF.csproj` — Configuração do projeto `.NET 8.0` WPF e dependências NuGet.
+* `App.xaml` / `App.xaml.cs` — Tema claro, paleta (`#008a4f` / `#f2f6f4`), estilos customizados e inicialização Login → Principal.
+* `Models/` — `AppConfig`, `NotaFiscalRegistro`, `XmlNotaData`, `PdfExtractResult`, `ChartBarItem`.
+* `Services/` — `ApiService`, `ExcelDatabaseService`, `PdfService`, `XmlParserService`, `ConfigService`, `AppPaths`.
+* `Controls/` — `BarChartControl.xaml(.cs)` (gráfico de barras vetorial com exportação PNG).
+* `Views/` — `LoginWindow`, `ManageUsersWindow`, `MainWindow`, `ManualEntryWindow`, `EditNoteWindow`, `SettingsWindow`, `ReportWindow`, `InputDialogWindow`.
+
+## 🚀 Como Executar e Compilar
 
 ### Pré-requisitos
+* [.NET 8.0 SDK (Windows x64)](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-Certifique-se de ter o Python instalado na sua máquina. Recomenda-se criar um ambiente virtual (venv).
-
-### Instalação
-
-1. Clone o repositório ou baixe o código fonte:
-```bash
-git clone https://github.com/SEU_USUARIO/ConsultaNF.git
-cd ConsultaNF
+### Executar em modo desenvolvimento
+```powershell
+dotnet run
 ```
 
-2. Instale as dependências necessárias:
-```bash
-pip install customtkinter requests openpyxl PyPDF2 matplotlib tkcalendar Pillow
+### Compilar para `.exe` (Windows)
+Execute o script `compilar.bat` ou rode:
+```powershell
+dotnet publish ConsultaNF.csproj -c Release -r win-x64 --self-contained false -o publish
 ```
+*(Para gerar um executável que rode em PCs sem o .NET 8 Runtime instalado, altere `--self-contained false` para `--self-contained true`.)*
 
-3. Execute a aplicação:
-```bash
-python main.py
-```
+## 📄 Autoria
 
-## 🏗️ Arquitetura do Projeto
-
-O sistema foi refatorado para uma arquitetura modular, separando as responsabilidades:
-* `main.py`: Ponto de entrada da aplicação.
-* `src/core/`: Módulos de regras de negócio (`api.py` para comunicação web, `database.py` para Excel).
-* `src/ui/`: Módulos de interface gráfica (`login.py`, `main_app.py`).
-* `src/utils/`: Ferramentas auxiliares (`pdf_handler.py`, `helpers.py`).
-* `src/constants.py`: Definições globais de cores e caminhos.
-
-## 🛠️ Como Utilizar
-
-1. **Login:** Ao iniciar o sistema, selecione ou cadastre o seu nome de colaborador.
-2. **Configuração Inicial:** O sistema solicitará a escolha de uma planilha existente ou a criação do arquivo Excel base onde os dados serão salvos (padrão: `Recebimento_Diario.xlsx`).
-3. **Cadastro de Notas:** 
-    *   Utilize um leitor de código de barras para ler a DANFE na aba "Cadastro" (no campo de 44 dígitos).
-    *   Ou utilize os botões "Lançar via XML" e "Lançar via PDF" para importar o arquivo local.
-    *   Informe a espécie do material, quantidade de volumes e conclua o registro.
-4. **Consultas e Relatórios:** Navegue pelas abas superiores para pesquisar notas processadas, corrigir registros errados ou extrair relatórios de produtividade.
-
-## 📦 Compilação (.exe)
-
-Para compilar o código fonte em um executável autônomo (Windows), certifique-se de ter o `pyinstaller` instalado e execute o script `compilar.bat` presente na raiz do projeto (se disponível) ou execute o comando abaixo:
-
-```bash
-pyinstaller --noconfirm --onedir --windowed --icon "logo.ico" --add-data "logo.ico;." --add-data "logo.png;." "main.py"
-```
-
-## 📄 Licença / Autoria
-
-Desenvolvido para automação de processos internos (Almoxarifado Litoral).
+Desenvolvido para automação de processos internos (**Almoxarifado Litoral**).  
 © Nathan Santos. Todos os direitos reservados.

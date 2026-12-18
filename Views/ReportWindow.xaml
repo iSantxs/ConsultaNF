@@ -1,0 +1,47 @@
+<Window x:Class="ConsultaNF.Views.ReportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:ConsultaNF.Controls"
+        Title="Relatório Gerado"
+        Width="920"
+        Height="720"
+        WindowStartupLocation="CenterOwner"
+        Background="#f2f6f4">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="135" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Button Content="⬅ Sair"
+                    Style="{StaticResource MutedButton}"
+                    Width="120"
+                    HorizontalAlignment="Left"
+                    Click="BtnSair_Click" />
+
+            <Button x:Name="BtnExportar"
+                    Content="💾 Exportar para Excel"
+                    Style="{StaticResource SaveButton}"
+                    Width="175"
+                    HorizontalAlignment="Right"
+                    Click="BtnExportar_Click" />
+        </Grid>
+
+        <Border Grid.Row="1"
+                Style="{StaticResource SectionCard}"
+                Padding="12"
+                Margin="0,0,0,12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBlock x:Name="TxtResumo"
+                           FontFamily="Consolas"
+                           FontSize="12"
+                           Foreground="#24302b"
+                           TextWrapping="Wrap" />
+            </ScrollViewer>
+        </Border>
+
+        <controls:BarChartControl x:Name="ChartControl" Grid.Row="2" />
+    </Grid>
+</Window>

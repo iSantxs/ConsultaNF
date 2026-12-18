@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>ConsultaNF</AssemblyName>
+    <RootNamespace>ConsultaNF</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.104.2" />
+    <PackageReference Include="PdfPig" Version="0.1.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="logo.ico" Link="logo.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('logo.ico')" />
+    <None Include="logo.png" Link="logo.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('logo.png')" />
+  </ItemGroup>
+
+</Project>
+

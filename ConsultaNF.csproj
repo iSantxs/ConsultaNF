@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -16,8 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\logo.ico" Link="logo.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\logo.ico')" />
-    <None Include="..\logo.png" Link="logo.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\logo.png')" />
+    <None Include="logo.ico" Link="logo.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('logo.ico')" />
+    <None Include="logo.png" Link="logo.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('logo.png')" />
   </ItemGroup>
 
 </Project>
+

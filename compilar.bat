@@ -1,38 +1,40 @@
 @echo off
 color 0A
-title Compilador do ConsultaNF
+title Compilador do ConsultaNF (C# .NET 8 WPF)
 
 echo ===================================================
-echo   Preparando para compilar o ConsultaNF para .exe
+echo   Compilando o Prototipo ConsultaNF em C# (.NET 8)
 echo ===================================================
 echo.
 
-echo [1/3] Verificando e instalando dependencias (PyInstaller, etc.)...
-pip install pyinstaller customtkinter openpyxl requests tkcalendar pillow matplotlib pypdf2
-
-echo.
-echo [2/3] Compilando o aplicativo (Isso pode levar alguns minutos)...
-:: --noconfirm: Sobrescreve pastas antigas de build/dist sem perguntar
-:: --windowed: Oculta o console do Windows ao abrir o app
-:: --onedir: Cria uma pasta com todos os arquivos dependentes (mais rapido de abrir que onefile)
-:: --name: Nome do aplicativo final
-:: --icon: Define o icone do executavel
-:: --add-data: Anexa o arquivo de icone dentro da compilacao para ser lido em tempo de execucao
-pyinstaller --noconfirm --windowed --onedir --icon="logo.ico" --add-data "logo.ico;." --add-data "logo.png;." --name "ConsultaNF" main.py
-
-echo.
-echo [3/3] Limpando arquivos temporarios...
-if exist build (
-    rmdir /s /q build
-)
-if exist ConsultaNF.spec (
-    del ConsultaNF.spec
+set "DOTNET_CMD=dotnet"
+if exist "%ProgramFiles%\dotnet\dotnet.exe" (
+    set "DOTNET_CMD=%ProgramFiles%\dotnet\dotnet.exe"
+    set "DOTNET_ROOT=%ProgramFiles%\dotnet"
 )
 
+"%DOTNET_CMD%" --version >nul 2>nul
+if %errorlevel% neq 0 (
+    where dotnet >nul 2>nul
+    if %errorlevel% neq 0 (
+        echo [ERRO] .NET SDK nao encontrado.
+        echo Instale o .NET 8 SDK em: https://dotnet.microsoft.com/download/dotnet/8.0
+        pause
+        exit /b 1
+    )
+)
+
+echo [1/2] Restaurando pacotes NuGet e compilando em Release...
+"%DOTNET_CMD%" publish ConsultaNF.csproj -c Release -r win-x64 --self-contained false -o publish
+if %errorlevel% neq 0 (
+    echo.
+    echo [ERRO] Falha durante a compilacao. Verifique as mensagens acima.
+    pause
+    exit /b 1
+)
+
 echo.
-echo ===================================================
-echo   COMPILACAO CONCLUIDA COM SUCESSO!
-echo ===================================================
-echo O seu executavel e as bibliotecas estao dentro da pasta "dist\ConsultaNF".
+echo [2/2] Concluido com sucesso!
+echo O executavel foi gerado na pasta "publish\ConsultaNF.exe".
 echo.
 pause

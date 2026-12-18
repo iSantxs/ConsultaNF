@@ -1,0 +1,134 @@
+<Window x:Class="ConsultaNF.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ajustes do Sistema"
+        Width="540"
+        Height="640"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="#f2f6f4">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="Configurações e Ajustes"
+                   FontFamily="Segoe UI"
+                   FontSize="18"
+                   FontWeight="Bold"
+                   Foreground="#008a4f"
+                   HorizontalAlignment="Center"
+                   Margin="0,0,0,16" />
+
+        <!-- Seção 1: Diretório Excel -->
+        <Border Grid.Row="1" Style="{StaticResource SectionCard}" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Diretório da Planilha (Excel):"
+                           FontFamily="Segoe UI"
+                           FontSize="14"
+                           FontWeight="Bold"
+                           Foreground="#24302b"
+                           Margin="0,0,0,6" />
+                <Border Background="#f7faf8"
+                        BorderBrush="#e2e9e5"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="10,7"
+                        Margin="0,0,0,10">
+                    <TextBlock x:Name="TxtExcelPath"
+                               Text=""
+                               FontFamily="Segoe UI"
+                               FontSize="12"
+                               Foreground="#66756e"
+                               TextWrapping="Wrap" />
+                </Border>
+                <Button Content="Alterar Planilha"
+                        Style="{StaticResource PrimaryButton}"
+                        Width="140"
+                        HorizontalAlignment="Right"
+                        Click="BtnAlterarExcel_Click" />
+            </StackPanel>
+        </Border>
+
+        <!-- Seção 2: API MeuDanfe -->
+        <Border Grid.Row="2" Style="{StaticResource SectionCard}" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Chave de API (MeuDanfe):"
+                           FontFamily="Segoe UI"
+                           FontSize="14"
+                           FontWeight="Bold"
+                           Foreground="#24302b"
+                           Margin="0,0,0,8" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="TxtApiKey"
+                             Grid.Column="0"
+                             Style="{StaticResource ModernTextBox}"
+                             Tag="Cole sua Api-Key do MeuDanfe aqui"
+                             Margin="0,0,10,0" />
+                    <Button Grid.Column="1"
+                            Content="Salvar Chave"
+                            Style="{StaticResource PrimaryButton}"
+                            Width="115"
+                            Click="BtnSalvarApiKey_Click" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Seção 3: Espécies -->
+        <Border Grid.Row="3" Style="{StaticResource SectionCard}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Text="Gerenciar Espécies (Ex: 1 - Medicamento):"
+                           FontFamily="Segoe UI"
+                           FontSize="14"
+                           FontWeight="Bold"
+                           Foreground="#24302b"
+                           Margin="0,0,0,8" />
+
+                <Border Grid.Row="1"
+                        Background="#f7faf8"
+                        BorderBrush="#e2e9e5"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="6"
+                        Margin="0,0,0,10">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="EspeciesStack" />
+                    </ScrollViewer>
+                </Border>
+
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="TxtNovaEspecie"
+                             Grid.Column="0"
+                             Style="{StaticResource ModernTextBox}"
+                             Tag="Ex: 3 - Insumos"
+                             Margin="0,0,10,0"
+                             KeyDown="TxtNovaEspecie_KeyDown" />
+                    <Button Grid.Column="1"
+                            Content="Adicionar"
+                            Style="{StaticResource PrimaryButton}"
+                            Width="100"
+                            Click="BtnAdicionarEspecie_Click" />
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

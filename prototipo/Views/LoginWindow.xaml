@@ -1,0 +1,62 @@
+<Window x:Class="ConsultaNF.Views.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Acesso ao Sistema"
+        Width="470"
+        Height="350"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="#f2f6f4">
+    <Grid Margin="24">
+        <Border Style="{StaticResource SectionCard}"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Width="370"
+                Padding="26,24">
+            <StackPanel>
+                <TextBlock Text="SISTEMA DE RECEBIMENTO"
+                           FontFamily="Segoe UI"
+                           FontSize="18"
+                           FontWeight="Bold"
+                           Foreground="#008a4f"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,4" />
+
+                <TextBlock Text="Almoxarifado Litoral"
+                           FontFamily="Segoe UI"
+                           FontSize="12"
+                           Foreground="#66756e"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,20" />
+
+                <TextBlock Text="Selecione sua Identificação:"
+                           Style="{StaticResource FieldLabel}"
+                           HorizontalAlignment="Left" />
+
+                <ComboBox x:Name="ComboUsuarios"
+                          Style="{StaticResource ModernComboBox}"
+                          HorizontalAlignment="Stretch"
+                          Margin="0,0,0,18"
+                          KeyDown="ComboUsuarios_KeyDown" />
+
+                <Button Content="Entrar"
+                        Style="{StaticResource PrimaryButton}"
+                        Height="38"
+                        FontSize="14"
+                        HorizontalAlignment="Stretch"
+                        Click="BtnEntrar_Click" />
+            </StackPanel>
+        </Border>
+
+        <Button Content="⚙️"
+                Style="{StaticResource OutlineButton}"
+                Width="34"
+                Height="34"
+                FontSize="14"
+                Padding="0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                ToolTip="Gerenciar Usuários"
+                Click="BtnGerenciarUsuarios_Click" />
+    </Grid>
+</Window>

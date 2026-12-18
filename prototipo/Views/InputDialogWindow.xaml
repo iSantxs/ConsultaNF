@@ -1,0 +1,49 @@
+<Window x:Class="ConsultaNF.Views.InputDialogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Relatar Problema"
+        Width="420"
+        Height="210"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="#f2f6f4">
+    <Grid Margin="20">
+        <Border Style="{StaticResource SectionCard}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Name="TxtPrompt"
+                           Grid.Row="0"
+                           Text="Qual é o problema desta nota?"
+                           FontFamily="Segoe UI"
+                           FontSize="13.5"
+                           FontWeight="SemiBold"
+                           Foreground="#24302b"
+                           Margin="0,0,0,12" />
+
+                <TextBox x:Name="TxtInput"
+                         Grid.Row="1"
+                         Style="{StaticResource ModernTextBox}"
+                         Tag="Descreva a divergência encontrada..."
+                         KeyDown="TxtInput_KeyDown" />
+
+                <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Cancelar"
+                            Style="{StaticResource MutedButton}"
+                            Width="95"
+                            Margin="0,0,10,0"
+                            Click="BtnCancelar_Click" />
+                    <Button Content="Confirmar"
+                            Style="{StaticResource PrimaryButton}"
+                            Width="105"
+                            Click="BtnOk_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,52 @@
+<Window x:Class="ConsultaNF.Views.ManageUsersWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Gerenciar Usuários"
+        Width="370"
+        Height="460"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="#f2f6f4">
+    <Grid Margin="20,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="Usuários Salvos"
+                   FontFamily="Segoe UI"
+                   FontSize="17"
+                   FontWeight="Bold"
+                   Foreground="#008a4f"
+                   HorizontalAlignment="Center"
+                   Margin="0,0,0,12" />
+
+        <Border Grid.Row="1" Style="{StaticResource SectionCard}" Padding="10">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="UsersStack" />
+            </ScrollViewer>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox x:Name="TxtNovoUsuario"
+                     Grid.Column="0"
+                     Style="{StaticResource ModernTextBox}"
+                     Tag="Novo Colaborador"
+                     Margin="0,0,8,0"
+                     KeyDown="TxtNovoUsuario_KeyDown" />
+
+            <Button Grid.Column="1"
+                    Content="Adicionar"
+                    Style="{StaticResource PrimaryButton}"
+                    Width="92"
+                    Click="BtnAdicionar_Click" />
+        </Grid>
+    </Grid>
+</Window>

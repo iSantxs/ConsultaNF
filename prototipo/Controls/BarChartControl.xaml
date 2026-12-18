@@ -1,0 +1,28 @@
+<UserControl x:Class="ConsultaNF.Controls.BarChartControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="#f2f6f4">
+    <Border Style="{StaticResource SectionCard}" Padding="16">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <TextBlock x:Name="TxtTitulo"
+                       Grid.Row="0"
+                       Text="Gráfico"
+                       FontFamily="Segoe UI"
+                       FontSize="15"
+                       FontWeight="Bold"
+                       Foreground="#24302b"
+                       HorizontalAlignment="Center"
+                       Margin="0,0,0,12" />
+
+            <Canvas x:Name="ChartCanvas"
+                    Grid.Row="1"
+                    SizeChanged="ChartCanvas_SizeChanged"
+                    ClipToBounds="True" />
+        </Grid>
+    </Border>
+</UserControl>
